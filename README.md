@@ -109,3 +109,9 @@ Every shrine has a glowing **lift** on its base. Step onto it and it carries you
 4. Ride the lift behind the altar back to the surface. You can also leave anytime from the entry lift.
 
 Shrines 7–12 are harder: two blocks, five crystals, faster platforms that also rise and fall, and a shorter timer.
+
+## Hearthmoor village
+
+A farming village sits on open ground near the start; it's the little house icon on your map. Monsters won't come in.
+- **Mira** works her fields: digging, watering, pulling weeds, planting and picking apples. Walk up and press **E** to talk. She turns to face you, and the first time you meet she gives you a few apples. In conversation, press **E** (or click) to continue and **1–4** to choose an answer.
+- **The Goddess Statue** stands in the square. Shrines give you Light Orbs; offer **4 Light Orbs** at the statue for a **Heart Container** (+1 heart) or a **Stamina Vessel** (+25 stamina). Orbs no longer turn into upgrades automatically.
