@@ -57,6 +57,15 @@ canvas#game{display:block;width:100vw;height:100vh;cursor:crosshair}
 #shrineTitle.on{opacity:1}
 #shrineTitle b{display:block;font-size:44px;font-weight:normal;letter-spacing:4px;color:#bdf2ff;text-shadow:0 0 18px rgba(58,214,255,.6)}
 #shrineTitle span{display:block;margin-top:8px;font-size:18px;letter-spacing:2px;color:#f3e6c4}
+#dialog{position:fixed;left:50%;bottom:7%;transform:translateX(-50%) translateY(20px);width:min(760px,90vw);padding:22px 30px 26px;border-radius:14px;background:linear-gradient(180deg,rgba(18,24,32,.92),rgba(8,12,18,.95));border:1px solid rgba(232,201,120,.5);color:#f1ead8;font-family:Georgia,'Times New Roman',serif;z-index:22;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;box-shadow:0 12px 40px rgba(0,0,0,.6)}
+#dialog.on{opacity:1;pointer-events:auto;transform:translateX(-50%)}
+#dialog .dName{position:absolute;top:-16px;left:26px;padding:4px 16px;border-radius:8px;background:#e8c978;color:#2a1d0a;font-size:17px;letter-spacing:1px}
+#dialog .dText{font-size:20px;line-height:1.5;min-height:60px}
+#dialog .dOpts{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+#dialog .dOpts button{font:inherit;font-size:17px;text-align:left;cursor:pointer;color:#f1ead8;background:rgba(255,255,255,.06);border:1px solid rgba(232,201,120,.35);border-radius:8px;padding:9px 14px}
+#dialog .dOpts button:hover{background:rgba(232,201,120,.2);border-color:#e8c978}
+#dialog .dMore{position:absolute;right:20px;bottom:10px;font-size:13px;opacity:.7;animation:dBob 1s infinite}
+@keyframes dBob{50%{transform:translateY(3px)}}
 #hud{position:fixed;inset:0;pointer-events:none;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.85)}
 #hearts{position:absolute;top:16px;left:18px;font-size:30px;line-height:1;letter-spacing:1px}
 .h{display:inline-block;width:30px;text-align:center}
@@ -370,6 +379,16 @@ function addObs(o){const k=Math.floor(o.x/CELL)+','+Math.floor(o.z/CELL);if(!obs
 function nearObs(x,z,fn){const cx=Math.floor(x/CELL),cz=Math.floor(z/CELL);for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const l=obstacles.get((cx+a)+','+(cz+b));if(l)for(const o of l)fn(o)}}
 const dummy=new THREE.Object3D(),tmpColor=new THREE.Color();
 
+// ---------- village site (Hearthmoor): flattest open ground 110–240 m from the start ----------
+const VILLAGE_R=42;
+const VSITE=(()=>{let best=null,bs=1e9;
+  for(let r=110;r<=240;r+=10)for(let a=0;a<64;a++){const x=Math.cos(a/64*6.283)*r,z=Math.sin(a/64*6.283)*r,h=terrainH(x,z);
+    if(h<4||h>32)continue;let lo=h,hi=h,sl=0;
+    for(const rr of[12,24,36])for(let k=0;k<12;k++){const xx=x+Math.cos(k/12*6.283)*rr,zz=z+Math.sin(k/12*6.283)*rr,hh=terrainH(xx,zz);lo=Math.min(lo,hh);hi=Math.max(hi,hh);sl=Math.max(sl,slopeAt(xx,zz))}
+    if(lo<WATER+1.5)continue;const sc=(hi-lo)+sl*6+r*0.004;if(sc<bs){bs=sc;best={x,z,y:h}}}
+  return best||{x:150,z:0,y:terrainH(150,0)};
+})();
+const inVillage=(x,z,pad)=>Math.hypot(x-VSITE.x,z-VSITE.z)<VILLAGE_R+(pad||0);
 let TREE_FAR=null;
 const trees=[];
 for(let t=0;t<50000&&trees.length<3200;t++){
@@ -378,7 +397,7 @@ for(let t=0;t<50000&&trees.length<3200;t++){
   if(slopeAt(x,z)>0.7)continue;
   const forest=fbm(x*0.004+7,z*0.004+3,3);
   if(forest<0.05&&rand()>0.04)continue;
-  trees.push({x,z,h,pine:h>32||forest>0.38,s:0.8+rand()*0.7,rot:rand()*6.28});
+  {const t={x,z,h,pine:h>32||forest>0.38,s:0.8+rand()*0.7,rot:rand()*6.28};if(!inVillage(x,z,4))trees.push(t)}
 }
 {
   const pines=trees.filter(t=>t.pine),oaks=trees.filter(t=>!t.pine);
@@ -413,7 +432,7 @@ for(let t=0;t<6000&&rocks.length<800;t++){
   if(rand()>0.25+s0*0.6)continue;
   const s=0.5+Math.pow(rand(),3)*3.8,sy=s*(0.6+rand()*0.5);
   const y=h-s*0.25;
-  rocks.push({x,z,y,s,sy,sz:s*(0.8+rand()*0.4),rot:rand()*6.28,top:y+sy*0.8});
+  {const r={x,z,y,s,sy,sz:s*(0.8+rand()*0.4),rot:rand()*6.28,top:y+sy*0.8};if(!inVillage(x,z,2))rocks.push(r)}
 }
 {
   const rockMat=texturedStandard(new THREE.MeshStandardMaterial({color:0xffffff,flatShading:true,roughness:0.9}),
@@ -881,7 +900,7 @@ scene.add(player);
 const P={pos:SPAWN.clone(),vel:new V3(),state:'ground',stamina:100,maxStamina:100,exhausted:false,usedT:1,hearts:3,maxHearts:3,facing:0,
   safe:SPAWN.clone(),safeT:0,airTime:0,attackT:0,attackHitAt:0.2,hitPending:false,freezeT:0,slowT:0,landV:0,swordOut:false,idleT:0,invuln:0,grabCD:0,climb:null};
 const cam={yaw:Math.PI*0.75,pitch:0.32,dist:8};
-const keys={},pressed={};let started=false,mapOpen=false,locked=false,invOpen=false,menuOpen=false;
+const keys={},pressed={};let started=false,mapOpen=false,locked=false,invOpen=false,menuOpen=false,dialogOpen=false;
 const updaters=[];
 
 // ---------- audio ----------
@@ -1217,6 +1236,7 @@ for(let t=0;t<6000&&shrines.length<12;t++){
   if(shrines.length===0){const a=rand2()*6.28,r=30+rand2()*25;x=SPAWN.x+Math.cos(a)*r;z=SPAWN.z+Math.sin(a)*r}
   else{x=(rand2()*2-1)*HALF*0.82;z=(rand2()*2-1)*HALF*0.82}
   if(!siteOK(x,z,3,60,shrines.length===0?0.5:0.35))continue;
+  if(inVillage(x,z,25))continue;
   if(shrines.some(s=>Math.hypot(s.x-x,s.z-z)<(shrines.length?170:0)+5))continue;
   shrines.push(makeShrine(x,z,shrines.length));
 }
@@ -1245,9 +1265,7 @@ function endTrial(ok){
   const s=trial.s;trial=null;trialEl.style.display='none';
   if(ok){
     setShrineDone(s);orbs++;sfx('orb');
-    let msg='Shrine cleared! Light Orb obtained';
-    if(orbs%4===0){rewards++;if(rewards%2===1){P.maxHearts++;P.hearts=P.maxHearts;msg='4 orbs → Heart Container! ♥'}else{P.maxStamina+=25;P.stamina=P.maxStamina;msg='4 orbs → Stamina Vessel!'}renderHearts()}
-    toast(msg,3200);save();if(window.MENU)MENU.requestAutosave();
+    toast('Shrine cleared! Light Orb obtained',3200);save();if(window.MENU)MENU.requestAutosave();
   }else toast('Trial failed — return to the shrine to try again',3000);
   updateCounts();
 }
@@ -1312,7 +1330,7 @@ apples.forEach((a,i)=>placeApple(i,true));scene.add(appleMesh);
 // ---------- blobs (enemies) ----------
 const blobs=[];
 const blobGeo=new THREE.SphereGeometry(0.7,14,10),eyeGeo=new THREE.SphereGeometry(0.1,6,5),eyeMat=lam(0x111111);
-function grassSpot(){for(let t=0;t<200;t++){const x=(rand2()*2-1)*HALF*0.85,z=(rand2()*2-1)*HALF*0.85,h=terrainH(x,z);if(h>3&&h<45&&slopeAt(x,z)<0.5&&Math.hypot(x-SPAWN.x,z-SPAWN.z)>40&&Math.hypot(x-P.pos.x,z-P.pos.z)>50)return[x,z]}return[SPAWN.x+60,SPAWN.z]}
+function grassSpot(){for(let t=0;t<200;t++){const x=(rand2()*2-1)*HALF*0.85,z=(rand2()*2-1)*HALF*0.85,h=terrainH(x,z);if(h>3&&h<45&&!inVillage(x,z,20)&&slopeAt(x,z)<0.5&&Math.hypot(x-SPAWN.x,z-SPAWN.z)>40&&Math.hypot(x-P.pos.x,z-P.pos.z)>50)return[x,z]}return[SPAWN.x+60,SPAWN.z]}
 for(let k=0;k<16;k++){
   const g=new THREE.Group();
   const mat=new THREE.MeshStandardMaterial({color:k%3?0xd94b6a:0x5b7be0,roughness:0.3,transparent:true,opacity:0.92,emissive:0x000000});
@@ -1358,6 +1376,7 @@ const mini=document.getElementById('minimap'),mctx=mini.getContext('2d');mini.st
 const big=document.getElementById('bigmap'),bctx=big.getContext('2d'),mapUI=document.getElementById('mapUI');
 function drawArrow(ctx,x,y,f,s){ctx.save();ctx.translate(x,y);ctx.rotate(Math.PI-f);ctx.fillStyle='#ffe066';ctx.strokeStyle='#3a2a00';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(0,-s);ctx.lineTo(s*0.65,s*0.7);ctx.lineTo(0,s*0.35);ctx.lineTo(-s*0.65,s*0.7);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore()}
 function drawTowerIcon(ctx,x,y,t,s){ctx.fillStyle=t.active?'#3fd0ff':'#ff9a2e';ctx.strokeStyle='#222';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(x,y-s);ctx.lineTo(x+s*0.6,y+s*0.6);ctx.lineTo(x-s*0.6,y+s*0.6);ctx.closePath();ctx.fill();ctx.stroke()}
+function drawVillageIcon(ctx,x,y,s){ctx.save();ctx.fillStyle='#f3e2b8';ctx.strokeStyle='#3a2a10';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(x-s,y+s*0.8);ctx.lineTo(x-s,y-s*0.1);ctx.lineTo(x,y-s);ctx.lineTo(x+s,y-s*0.1);ctx.lineTo(x+s,y+s*0.8);ctx.closePath();ctx.fill();ctx.stroke();ctx.fillStyle='#8c3d2b';ctx.fillRect(x-s*0.25,y+s*0.2,s*0.5,s*0.6);ctx.restore()}
 function drawShrineIcon(ctx,x,y,sh,s){ctx.fillStyle=sh.done?'#3fd0ff':'#ff9a2e';ctx.strokeStyle='#222';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(x,y,s,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.fillStyle='#222';ctx.beginPath();ctx.arc(x,y,s*0.35,0,Math.PI*2);ctx.fill()}
 function drawMinimap(){
   const R=55,S=170,sc=S/(R*2),cx=w2m(P.pos.x),cz=w2m(P.pos.z);
@@ -1367,6 +1386,7 @@ function drawMinimap(){
   const px=v=>(w2m(v)-cx+R)*sc;
   for(const t of towers){const x=px(t.x),y=(w2m(t.z)-cz+R)*sc;if(x>-10&&x<S+10&&y>-10&&y<S+10)drawTowerIcon(mctx,x,y,t,7)}
   for(const s of shrines)if(s.discovered){const x=px(s.x),y=(w2m(s.z)-cz+R)*sc;if(x>-10&&x<S+10&&y>-10&&y<S+10)drawShrineIcon(mctx,x,y,s,5)}
+  {const x=px(VSITE.x),y=(w2m(VSITE.z)-cz+R)*sc;if(x>-10&&x<S+10&&y>-10&&y<S+10)drawVillageIcon(mctx,x,y,6)}
   if(trial)for(const m of trial.motes){const x=px(m.position.x),y=(w2m(m.position.z)-cz+R)*sc;mctx.fillStyle='#7fe7ff';mctx.beginPath();mctx.arc(x,y,3,0,7);mctx.fill()}
   drawArrow(mctx,S/2,S/2,player.rotation.y,8);
   mctx.restore();
@@ -1378,6 +1398,7 @@ function drawBigMap(){
   bctx.drawImage(baseMap,0,0,S,S);bctx.drawImage(fogC,0,0,S,S);
   for(const t of towers)drawTowerIcon(bctx,w2m(t.x)*k,w2m(t.z)*k,t,12);
   for(const s of shrines)if(s.discovered)drawShrineIcon(bctx,w2m(s.x)*k,w2m(s.z)*k,s,8);
+  drawVillageIcon(bctx,w2m(VSITE.x)*k,w2m(VSITE.z)*k,10);
   drawArrow(bctx,w2m(P.pos.x)*k,w2m(P.pos.z)*k,player.rotation.y,12);
   bctx.fillStyle='rgba(40,30,10,.85)';bctx.font='bold 16px Georgia,serif';bctx.textAlign='left';
   bctx.fillText('Light Orbs '+orbs+'   ·   Seeds '+seeds.filter(s=>s.got).length+'/'+seeds.length+'   ·   Towers '+towers.filter(t=>t.active).length+'/'+towers.length,14,S-16);
@@ -1479,6 +1500,7 @@ updaters.push(dt=>{
       else if(!trial)promptText='Stand on the glowing circle beside the pillar to enter';
     }
   }
+  if(!promptText&&!P.inShrine&&typeof VILLAGE!=='undefined'){const vp=VILLAGE.prompt();if(vp){promptText=vp.text;action=vp.fn}}
   if(P.inShrine||(typeof DUNGEON!=='undefined'&&DUNGEON.anim)){promptText='';action=null;const dp=typeof DUNGEON!=='undefined'&&DUNGEON.prompt();if(dp){promptText=dp.text;action=dp.fn||null}}
   promptEl.style.display=promptText?'block':'none';promptEl.textContent=promptText;
   if(action&&pressed.KeyE)action();
@@ -1511,7 +1533,7 @@ updaters.push(dt=>{
     else{b.turn-=dt;if(b.turn<=0){b.turn=2+Math.random()*3;b.dir=Math.random()*6.28;b.idle=Math.random()<0.35}sp=b.idle?0:1.2;dir=b.dir}
     let nx=g.position.x+Math.sin(dir)*sp*dt+b.kx*dt,nz=g.position.z+Math.cos(dir)*sp*dt+b.kz*dt;
     b.kx*=Math.pow(0.02,dt);b.kz*=Math.pow(0.02,dt);
-    if(terrainH(nx,nz)<WATER+0.5||slopeAt(nx,nz)>1.1){b.dir+=Math.PI;nx=g.position.x;nz=g.position.z}
+    if(terrainH(nx,nz)<WATER+0.5||slopeAt(nx,nz)>1.1||inVillage(nx,nz,4)){b.dir+=Math.PI;nx=g.position.x;nz=g.position.z}
     const hop=Math.abs(Math.sin(b.t*(sp>2?9:5)));
     g.position.set(nx,terrainH(nx,nz)+(sp>0?hop*0.45:0),nz);g.rotation.y=dir;
     b.b.scale.set(1+(1-hop)*0.15,0.85+hop*0.25,1+(1-hop)*0.15);
@@ -1997,7 +2019,7 @@ function monsterSpot(near){
     if(near&&t<200){const a=Math.random()*6.283,r=65+Math.random()*95;x=clamp(P.pos.x+Math.sin(a)*r,-HALF*0.9,HALF*0.9);z=clamp(P.pos.z+Math.cos(a)*r,-HALF*0.9,HALF*0.9)}
     else{x=(Math.random()*2-1)*HALF*0.85;z=(Math.random()*2-1)*HALF*0.85}
     const h=terrainH(x,z);
-    if(h>3&&h<50&&slopeAt(x,z)<0.5&&Math.hypot(x-SPAWN.x,z-SPAWN.z)>90&&Math.hypot(x-P.pos.x,z-P.pos.z)>70)return[x,z]}
+    if(h>3&&h<50&&slopeAt(x,z)<0.5&&!inVillage(x,z,35)&&Math.hypot(x-SPAWN.x,z-SPAWN.z)>90&&Math.hypot(x-P.pos.x,z-P.pos.z)>70)return[x,z]}
   return[SPAWN.x+150,SPAWN.z+150];
 }
 function monPlay(mu,key,ts,start){
@@ -2118,7 +2140,7 @@ updaters.push(dt=>{
     if(mu.flash>0){mu.flash-=dt;for(const m of mu.mats)m.emissive.setRGB(mu.flash>0?0.6:0,0,0)}
     const toP=Math.atan2(dx,dz);
     let sp=0,face=null;
-    const canSee=!P.inShrine&&d<T.sight*(P.crouch?0.45:1)&&P.state!=='swim'&&Math.abs(dy)<8&&P.hearts>0;
+    const canSee=!P.inShrine&&!inVillage(p.x,p.z,2)&&d<T.sight*(P.crouch?0.45:1)&&P.state!=='swim'&&Math.abs(dy)<8&&P.hearts>0;
     const A=mu.atk,rg=mu.rage||1;
     if(T.boss)mu.leapCD=Math.max(0,(mu.leapCD||0)-dt);
     if(mu.state==='stagger'){mu.lock-=dt;if(mu.lock<=0)mu.state='chase'}
@@ -2161,7 +2183,7 @@ updaters.push(dt=>{
       if(mu.state==='attack'&&mu.atkT>A.end){mu.state='chase';mu.cd=T.boss?0.5/rg:0.9}
     }else{
       if(canSee&&!mu.alerted){mu.alerted=true;mu.state='alert';mu.lock=T.alert.lock;monPlay(mu,'alert',T.alert.ts,T.alert.start);if(d<60)sfx(T.sound)}
-      else if(mu.alerted&&d<45&&P.state!=='swim'&&P.hearts>0&&!P.inShrine){
+      else if(mu.alerted&&d<45&&P.state!=='swim'&&P.hearts>0&&!P.inShrine&&!inVillage(p.x,p.z,2)){
         mu.state='chase';face=toP;
         const [anim,speed]=night?T.chase.night:T.chase.day;
         if(T.leap&&mu.leapCD<=0&&d>T.leap.min&&d<T.leap.max&&Math.abs(dy)<4&&mu.cd<=0){
@@ -2186,7 +2208,7 @@ updaters.push(dt=>{
     let nx=g.position.x+Math.sin(mvA)*sp*dt+mu.kx*dt,nz=g.position.z+Math.cos(mvA)*sp*dt+mu.kz*dt;
     mu.kx*=Math.pow(0.03,dt);mu.kz*=Math.pow(0.03,dt);
     if(mu.forceX!==undefined){nx=mu.forceX;nz=mu.forceZ;mu.forceX=undefined}
-    else if(terrainH(nx,nz)<WATER+0.4||slopeAt(nx,nz)>1.0){mu.dir+=Math.PI;mu.turn=2;nx=g.position.x;nz=g.position.z}
+    else if(terrainH(nx,nz)<WATER+0.4||slopeAt(nx,nz)>1.0||inVillage(nx,nz,6)){mu.dir+=Math.PI;mu.turn=2;nx=g.position.x;nz=g.position.z}
     const nd=Math.hypot(p.x-nx,p.z-nz),body=T.boss?1.8:1.0;
     if(nd<body&&Math.abs(dy)<2){nx=p.x-(p.x-nx)/(nd||1)*body;nz=p.z-(p.z-nz)/(nd||1)*body}
     {const e=0.45;g.position.set(nx,Math.min(terrainH(nx,nz),terrainH(nx+e,nz),terrainH(nx-e,nz),terrainH(nx,nz+e),terrainH(nx,nz-e))+0.02,nz)}
@@ -3034,9 +3056,7 @@ const DUNGEON=(()=>{
     const s=D.s;D.orbTaken=true;D.altar.orb.visible=false;D.pads.exit.mesh.material=M.blue;
     if(HERO.ready&&HERO.actions.powerUp){P.freezeT=2.2;heroOnce('powerUp',1.0)}
     setShrineDone(s);s.padMat.emissive.setHex(ORB);orbs++;sfx('orb');
-    let msg='Light Orb obtained!';
-    if(orbs%4===0){rewards++;if(rewards%2===1){P.maxHearts++;P.hearts=P.maxHearts;msg='4 orbs → Heart Container! ♥'}else{P.maxStamina+=25;P.stamina=P.maxStamina;msg='4 orbs → Stamina Vessel!'}renderHearts()}
-    toast(msg+' Step on the lift to return.',3600);updateCounts();save();
+    toast('Light Orb obtained! ('+orbs+')',3200);updateCounts();save();
   }
   function openChest(){
     const c=D.chest;c.open=true;chestsOpened.push(D.s.i);try{localStorage.setItem('wildlands-shrine-chests',JSON.stringify(chestsOpened))}catch(e){}
@@ -3114,6 +3134,227 @@ const DUNGEON=(()=>{
 })();
 
 // =====================================================================
+// VILLAGE — Hearthmoor: a farming village near the start with timber houses,
+// fenced crop fields, a well, lanterns and the Goddess Statue, where you
+// offer 4 Light Orbs for a Heart Container or a Stamina Vessel. Mira the
+// farmer (models/farmer.glb, Farming Pack) works the fields and talks to you.
+// Monsters won't enter the village.
+// =====================================================================
+const VILLAGE=(()=>{
+  const C=VSITE,TAU=Math.PI*2,R=VILLAGE_R;
+  const g=new THREE.Group();scene.add(g);
+  const std=(c,o)=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:0.85,metalness:0},o||{}));
+  const M={plaster:std(0xe9dfc8),timber:std(0x5b3b22),roof:std(0x8c3d2b,{roughness:0.7}),roof2:std(0x5f6f7d,{roughness:0.7}),stone:std(0x8d8a84),
+    statue:std(0xd8d2c4,{roughness:0.6}),soil:std(0x5a3f2a,{roughness:1}),door:std(0x3e2a1a),win:std(0x2a1d10,{emissive:0xffb050,emissiveIntensity:0.2}),
+    orb:std(0x10202a,{emissive:0x3ad6ff,emissiveIntensity:1.6}),lamp:std(0x302010,{emissive:0xffc070,emissiveIntensity:0.3}),green:std(0x4f8a2e),wheat:std(0xd8b04a),leaf:std(0x3f7a2a),red:std(0xc0392b)};
+  const box=(w,h,d,m,x,y,z,parent)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;(parent||g).add(o);return o};
+  const hAt=(x,z)=>terrainH(x,z);
+  const footprint=(x,z,r)=>{let lo=1e9,hi=-1e9;for(let a=0;a<8;a++){const h=hAt(x+Math.cos(a*TAU/8)*r,z+Math.sin(a*TAU/8)*r);lo=Math.min(lo,h);hi=Math.max(hi,h)}const c=hAt(x,z);return[Math.min(lo,c),Math.max(hi,c)]};
+  // ---------- houses ----------
+  const windows=[],lamps=[];
+  function house(x,z,rot,w,d,wallH,roofM){
+    const [lo,hi]=footprint(x,z,Math.max(w,d)*0.6),fy=hi+0.2;
+    const hg=new THREE.Group();hg.position.set(x,fy,z);hg.rotation.y=rot;g.add(hg);
+    box(w+0.4,fy-lo+1.2,d+0.4,M.stone,0,-(fy-lo+1.2)/2+0.05,0,hg);                     // stone foundation
+    box(w,wallH,d,M.plaster,0,wallH/2,0,hg);                                           // walls
+    for(const sx of[-1,1])for(const sz of[-1,1])box(0.28,wallH,0.28,M.timber,sx*w/2,wallH/2,sz*d/2,hg);   // corner posts
+    for(const sz of[-1,1]){box(w+0.1,0.22,0.22,M.timber,0,wallH*0.5,sz*(d/2+0.02),hg);box(w+0.1,0.22,0.22,M.timber,0,wallH-0.1,sz*(d/2+0.02),hg);
+      for(let i=-1;i<=1;i+=2){const b=box(0.18,wallH*0.62,0.16,M.timber,i*w*0.22,wallH*0.5,sz*(d/2+0.04),hg);b.rotation.z=i*0.55}}
+    // gable roof
+    const rh=w*0.42,slope=Math.atan2(rh,w/2),len=Math.hypot(w/2,rh)+0.5;
+    for(const s of[-1,1]){const r=box(len,0.22,d+0.9,roofM,s*w/4,wallH+rh/2,0,hg);r.rotation.z=-s*slope}
+    const tri=new THREE.Shape();tri.moveTo(-w/2,0);tri.lineTo(w/2,0);tri.lineTo(0,rh);tri.lineTo(-w/2,0);
+    const tg=new THREE.ExtrudeGeometry(tri,{depth:0.2,bevelEnabled:false});
+    for(const s of[-1,1]){const m=new THREE.Mesh(tg,M.plaster);m.position.set(0,wallH,s*d/2-(s>0?0.2:0));hg.add(m)}
+    box(0.6,1.6,0.6,M.stone,w*0.25,wallH+rh*0.6,-d*0.2,hg);                            // chimney
+    box(1.1,2.0,0.12,M.door,0,1.0,d/2+0.06,hg);                                       // door
+    for(const sx of[-1,1]){const wn=box(0.8,0.8,0.1,M.win,sx*w*0.3,wallH*0.55,d/2+0.06,hg);windows.push(wn);box(1.0,0.12,0.16,M.timber,sx*w*0.3,wallH*0.55-0.46,d/2+0.08,hg)}
+    const wn2=box(0.1,0.8,0.8,M.win,w/2+0.06,wallH*0.55,0,hg);windows.push(wn2);
+    addObs({x,z,r:Math.max(w,d)*0.52,pr:Math.min(w,d)*0.45,top:fy+wallH+rh*0.7,base:lo});
+  }
+  // ---------- Goddess statue ----------
+  const statue=new THREE.Group();{
+    const [lo,hi]=footprint(C.x,C.z,3.2);statue.position.set(C.x,hi,C.z);g.add(statue);
+    const plinth=new THREE.Mesh(new THREE.CylinderGeometry(3.2,3.6,hi-lo+1.4,12),M.stone);plinth.position.y=0.7-(hi-lo+1.4)/2+0.0;statue.add(plinth);
+    const step=new THREE.Mesh(new THREE.CylinderGeometry(2.4,2.6,0.5,12),M.stone);step.position.y=0.95;statue.add(step);
+    const robe=new THREE.Mesh(new THREE.CylinderGeometry(0.42,1.15,3.2,16),M.statue);robe.position.y=2.8;statue.add(robe);
+    const torso=new THREE.Mesh(new THREE.CylinderGeometry(0.5,0.42,1.0,12),M.statue);torso.position.y=4.85;statue.add(torso);
+    const head=new THREE.Mesh(new THREE.SphereGeometry(0.42,16,12),M.statue);head.position.y=5.75;statue.add(head);
+    const hair=new THREE.Mesh(new THREE.ConeGeometry(0.5,1.5,12),M.statue);hair.position.set(0,5.3,-0.25);hair.rotation.x=0.25;statue.add(hair);
+    for(const s of[-1,1]){const arm=new THREE.Mesh(new THREE.CylinderGeometry(0.13,0.16,1.4,8),M.statue);arm.position.set(s*0.55,5.55,0.25);arm.rotation.z=-s*0.45;arm.rotation.x=-0.5;statue.add(arm)}
+    const wing=new THREE.Shape();wing.moveTo(0,0);wing.bezierCurveTo(0.8,0.6,1.8,1.8,2.2,3.0);wing.bezierCurveTo(1.6,2.2,1.0,1.4,0.6,1.3);wing.bezierCurveTo(0.9,0.9,0.5,0.5,0,0);
+    const wg=new THREE.ExtrudeGeometry(wing,{depth:0.12,bevelEnabled:false});
+    for(const s of[-1,1]){const m=new THREE.Mesh(wg,M.statue);m.position.set(s*0.3,4.3,-0.45);m.scale.set(s*1.1,1.1,1);m.rotation.y=s*0.35;statue.add(m)}
+    const orb=new THREE.Mesh(new THREE.IcosahedronGeometry(0.4,2),M.orb);orb.position.set(0,6.9,0.45);statue.add(orb);statue.userData.orb=orb;
+    statue.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});
+    addObs({x:C.x,z:C.z,r:3.3,pr:3.2,top:hi+1.2,base:lo,step:1.3});addObs({x:C.x,z:C.z,r:1.2,top:Infinity});
+    C.statueY=hi+1.2;
+  }
+  // ---------- houses around the square ----------
+  const HOUSES=[[0.3,18,7,6,3.4,M.roof],[1.5,20,6,5,3.0,M.roof2],[2.6,19,8,6,3.6,M.roof],[3.7,21,6,6,3.2,M.roof],[4.7,18,7,5,3.2,M.roof2]];
+  for(const [a,r,w,d,h,m] of HOUSES){const x=C.x+Math.cos(a)*r,z=C.z+Math.sin(a)*r;house(x,z,Math.atan2(C.x-x,C.z-z),w,d,h,m)}
+  // ---------- well ----------
+  {const a=0.9,x=C.x+Math.cos(a)*9,z=C.z+Math.sin(a)*9,[lo,hi]=footprint(x,z,1.3);
+   const ring=new THREE.Mesh(new THREE.CylinderGeometry(1.2,1.3,hi-lo+1.0,14,1,true),M.stone);ring.position.set(x,(hi+lo)/2+0.3,z);ring.material=M.stone;g.add(ring);
+   const water=new THREE.Mesh(new THREE.CircleGeometry(1.1,14),std(0x23465a,{roughness:0.2}));water.rotation.x=-Math.PI/2;water.position.set(x,hi+0.3,z);g.add(water);
+   for(const s of[-1,1])box(0.16,2.0,0.16,M.timber,x+s*1.1,hi+1.4,z);
+   const rf=new THREE.Mesh(new THREE.ConeGeometry(1.7,0.9,4),M.roof);rf.position.set(x,hi+2.8,z);rf.rotation.y=Math.PI/4;g.add(rf);
+   addObs({x,z,r:1.35,top:hi+0.8,base:lo});}
+  // ---------- lanterns ----------
+  for(let i=0;i<8;i++){const a=i*TAU/8+0.2,x=C.x+Math.cos(a)*11.5,z=C.z+Math.sin(a)*11.5,y=hAt(x,z);
+    box(0.16,2.4,0.16,M.timber,x,y+1.2,z);const l=box(0.38,0.42,0.38,M.lamp,x,y+2.55,z);lamps.push(l);box(0.5,0.08,0.5,M.timber,x,y+2.8,z)}
+  // ---------- crop field (Mira's farm) ----------
+  const FX=C.x-30,FZ=C.z,FW=14,FD=11;  // field centre & size
+  const field={x:FX,z:FZ,w:FW,d:FD};
+  {const rows=6,cab=[],wht=[];
+   for(let r=0;r<rows;r++){const zz=FZ-FD/2+1+r*(FD-2)/(rows-1);
+     for(let k=0;k<10;k++){const xx=FX-FW/2+1+k*(FW-2)/9,y=hAt(xx,zz);
+       const s=new THREE.Mesh(new THREE.BoxGeometry((FW-2)/9+0.05,0.3,0.9),M.soil);s.position.set(xx,y+0.05,zz);s.receiveShadow=true;g.add(s);
+       if(r<3)cab.push([xx,y+0.35,zz]);else wht.push([xx,y+0.2,zz])}}
+   const cg=new THREE.SphereGeometry(0.3,8,6),ci=new THREE.InstancedMesh(cg,M.green,cab.length),dm=new THREE.Object3D();
+   cab.forEach((p,i)=>{dm.position.set(p[0],p[1],p[2]);dm.scale.set(1,0.75,1);dm.rotation.y=i;dm.updateMatrix();ci.setMatrixAt(i,dm.matrix)});ci.castShadow=true;g.add(ci);
+   const wg2=new THREE.CylinderGeometry(0.035,0.05,1.0,4),wi=new THREE.InstancedMesh(wg2,M.wheat,wht.length*7);
+   let n=0;const heads=new THREE.InstancedMesh(new THREE.SphereGeometry(0.07,5,4),M.wheat,wht.length*7);wht.forEach((p,q)=>{for(let j=0;j<7;j++){const ox=Math.sin(q*3+j*2.1)*0.42,oz=Math.cos(q*5+j*1.7)*0.3;dm.position.set(p[0]+ox,p[1]+0.5,p[2]+oz);dm.scale.set(1,0.9+((j*7)%3)*0.1,1);dm.rotation.set(Math.sin(j)*0.12,0,Math.cos(j*2)*0.12);dm.updateMatrix();wi.setMatrixAt(n,dm.matrix);dm.position.y+=0.5;dm.scale.set(1,2.6,1);dm.updateMatrix();heads.setMatrixAt(n++,dm.matrix)}});g.add(wi);g.add(heads);
+   // fence
+   const posts=[];for(let i=0;i<=14;i++){const t=i/14;posts.push([FX-FW/2-0.5+t*(FW+1),FZ-FD/2-0.5]);posts.push([FX-FW/2-0.5+t*(FW+1),FZ+FD/2+0.5])}
+   for(let i=1;i<11;i++){const t=i/11;posts.push([FX-FW/2-0.5,FZ-FD/2-0.5+t*(FD+1)]);if(i<4||i>7)posts.push([FX+FW/2+0.5,FZ-FD/2-0.5+t*(FD+1)])}
+   for(const [px,pz] of posts){const y=hAt(px,pz);box(0.14,1.1,0.14,M.timber,px,y+0.55,pz)}
+   for(const zz of[FZ-FD/2-0.5,FZ+FD/2+0.5])for(const yy of[0.45,0.85]){const y=hAt(FX,zz);box(FW+1,0.08,0.08,M.timber,FX,y+yy,zz)}
+   // apple tree at the corner for picking fruit
+   const tx=FX+FW/2+3,tz=FZ+FD/2-1,ty=hAt(tx,tz);
+   const tr=new THREE.Mesh(new THREE.CylinderGeometry(0.22,0.32,2.6,8),M.timber);tr.position.set(tx,ty+1.3,tz);tr.castShadow=true;g.add(tr);
+   for(let i=0;i<5;i++){const c=new THREE.Mesh(new THREE.IcosahedronGeometry(1.1+(i%2)*0.3,1),M.leaf);c.position.set(tx+Math.cos(i*1.3)*0.9,ty+3.0+(i%3)*0.4,tz+Math.sin(i*1.3)*0.9);c.castShadow=true;g.add(c)}
+   for(let i=0;i<9;i++){const a=new THREE.Mesh(new THREE.SphereGeometry(0.1,6,5),M.red);a.position.set(tx+Math.cos(i*0.7)*1.5,ty+2.6+(i%3)*0.5,tz+Math.sin(i*0.7)*1.5);g.add(a)}
+   addObs({x:tx,z:tz,r:0.4,top:Infinity});
+   field.tree=[tx,tz];
+  }
+  window.VILLAGE_POS={x:C.x,z:C.z};
+  // ---------- Mira the farmer ----------
+  const NPC={ready:false,name:'Mira'};
+  const STATIONS=[{dx:-4,dz:-3,anim:'dig'},{dx:2,dz:-2.6,anim:'water'},{dx:-1,dz:2.2,anim:'pull'},{dx:4,dz:1.5,anim:'plant'},{tree:true,anim:'pick'}];
+  function stationPos(s){if(s.tree)return[field.tree[0]-1.3,field.tree[1]-0.3];return[field.x+s.dx,field.z+s.dz]}
+  function npcPlay(key,fade){const a=NPC.acts[key];if(!a||NPC.curName===key)return;a.reset();a.enabled=true;a.setEffectiveWeight(1);a.play();if(NPC.cur)a.crossFadeFrom(NPC.cur,fade||0.35,false);NPC.cur=a;NPC.curName=key}
+  function setupNPC(gl){
+    const model=gl.scene;model.scale.setScalar(1.66/203);
+    model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.frustumCulled=false;[].concat(o.material).forEach(m=>{m.roughness=0.7;m.metalness=0;m.color.setScalar(1.1)})}});
+    const ng=new THREE.Group();ng.add(model);g.add(ng);
+    const mixer=new THREE.AnimationMixer(model),acts={};for(const c of gl.animations)acts[c.name]=mixer.clipAction(c);
+    Object.assign(NPC,{g:ng,model,mixer,acts,ready:true,st:0,mode:'work',t:0,talking:false});
+    const [x,z]=stationPos(STATIONS[0]);ng.position.set(x,hAt(x,z),z);npcPlay('dig');NPC.workT=9;
+  }
+  if(THREE.GLTFLoader)new THREE.GLTFLoader().load('models/farmer.glb',setupNPC,undefined,()=>new THREE.GLTFLoader().load('models/farmer.json',setupNPC,undefined,e=>console.warn('farmer not loaded',e)));
+  function updateNPC(dt){
+    if(!NPC.ready)return;const ng=NPC.g;
+    const dx=P.pos.x-ng.position.x,dz=P.pos.z-ng.position.z,d=Math.hypot(dx,dz);
+    if(d<130)NPC.mixer.update(dt);
+    if(NPC.talking||(d<3.2&&P.state==='ground')){ // turns to greet you when you come close
+      let df=Math.atan2(dx,dz)-ng.rotation.y;df=Math.atan2(Math.sin(df),Math.cos(df));ng.rotation.y+=df*Math.min(1,dt*5);
+      npcPlay('idle');NPC.mode='work';NPC.workT=Math.max(NPC.workT,4);return;
+    }
+    const S=STATIONS[NPC.st],[tx,tz]=stationPos(S);
+    if(NPC.mode==='work'){
+      NPC.workT-=dt;
+      let df=(S.tree?Math.atan2(field.tree[0]-ng.position.x,field.tree[1]-ng.position.z):S.face||0)-ng.rotation.y;
+      if(S.tree){df=Math.atan2(Math.sin(df),Math.cos(df));ng.rotation.y+=df*Math.min(1,dt*4)}
+      npcPlay(S.anim);
+      if(NPC.workT<=0){NPC.st=(NPC.st+1)%STATIONS.length;NPC.mode='walk'}
+    }else{
+      const ex=tx-ng.position.x,ez=tz-ng.position.z,ed=Math.hypot(ex,ez);
+      if(ed<0.15){NPC.mode='work';NPC.workT=(NPC.acts[S.anim]?NPC.acts[S.anim].getClip().duration:5)*2;return}
+      let df=Math.atan2(ex,ez)-ng.rotation.y;df=Math.atan2(Math.sin(df),Math.cos(df));ng.rotation.y+=df*Math.min(1,dt*6);
+      const sp=Math.min(1.0,ed/dt);ng.position.x+=ex/ed*sp*dt;ng.position.z+=ez/ed*sp*dt;ng.position.y=hAt(ng.position.x,ng.position.z);
+      npcPlay('walk');
+    }
+  }
+  // ---------- dialogue ----------
+  const ui=document.createElement('div');ui.id='dialog';ui.innerHTML='<div class="dName"></div><div class="dText"></div><div class="dOpts"></div><div class="dMore">▼</div>';document.body.appendChild(ui);
+  let conv=null,cd=0,typeT=0;
+  let flags={};try{flags=JSON.parse(localStorage.getItem('wildlands-npc')||'{}')}catch(e){}
+  const saveFlags=()=>{try{localStorage.setItem('wildlands-npc',JSON.stringify(flags))}catch(e){}};
+  function open(name,nodes){conv={name,nodes,i:0};show();dialogOpen=true;try{document.exitPointerLock&&document.exitPointerLock()}catch(e){}}
+  function show(){
+    const n=conv.nodes[conv.i];ui.classList.add('on');ui.querySelector('.dName').textContent=conv.name;
+    const text=typeof n.text==='function'?n.text():n.text;ui.querySelector('.dText').textContent=text;
+    const opts=ui.querySelector('.dOpts');opts.innerHTML='';
+    if(n.opts){n.opts.forEach((o,k)=>{const b=document.createElement('button');b.textContent=(k+1)+'. '+o.label;b.onclick=()=>pick(k);opts.appendChild(b)})}
+    ui.querySelector('.dMore').style.display=n.opts?'none':'block';
+  }
+  function pick(k){const n=conv.nodes[conv.i],o=n.opts[k];if(!o)return;sfx('block');const r=o.fn?o.fn():null;if(r==='stay')return show();
+    if(typeof r==='number'){conv.i=r;show()}else close()}
+  function next(){const n=conv.nodes[conv.i];if(n.opts)return;if(n.fn)n.fn();if(n.end||conv.i>=conv.nodes.length-1)return close();conv.i=n.goto!==undefined?n.goto:conv.i+1;show()}
+  function close(){conv=null;ui.classList.remove('on');dialogOpen=false;cd=0.5;NPC.talking=false;try{const r=canvas.requestPointerLock&&canvas.requestPointerLock();if(r&&r.catch)r.catch(()=>{})}catch(e){}}
+  addEventListener('keydown',e=>{
+    if(!conv)return;
+    if(e.code==='KeyE'||e.code==='Enter'||e.code==='Space'){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)next()}
+    else if(/^Digit[1-4]$/.test(e.code)){e.stopImmediatePropagation();pick(+e.code.slice(5)-1)}
+    else if(e.code==='Escape'){e.stopImmediatePropagation();close()}
+    else e.stopImmediatePropagation();
+  },true);
+  ui.addEventListener('click',e=>{if(e.target.tagName!=='BUTTON')next()});
+  // what Mira says depends on where you are in the adventure
+  function talkMira(){
+    NPC.talking=true;
+    const night=stars.material.opacity>0.5,cleared=shrines.filter(s=>s.done).length;
+    const nodes=[];
+    if(!flags.met){
+      nodes.push({text:'Oh! A traveler! It\'s been ages since anyone walked out of those woods in one piece. I\'m Mira. Welcome to Hearthmoor.'});
+      nodes.push({text:'You look half-starved. Here, take some apples from my tree. Don\'t argue.',fn:()=>{flags.met=true;saveFlags();if(typeof ITEMS!=='undefined')ITEMS.give('apple',3)}});
+      nodes.push({text:'If you\'re exploring, look for the glowing shrines. They say each one holds a Light Orb.'});
+      nodes.push({text:'Bring four of those to the Goddess Statue in the square and she\'ll make you stronger. A heart for your chest, or wind for your lungs.',end:true});
+      return open('Mira',nodes);
+    }
+    nodes.push({text:night?'Out so late? The dead walk at night out there, and they run faster in the dark. Stay by the lanterns.':pickLine(),opts:[
+      {label:'Ask about the statue',fn:()=>1},
+      {label:'Ask about the wilds',fn:()=>2},
+      {label:'Ask about Mira\'s farm',fn:()=>3},
+      {label:'Goodbye',fn:()=>null}]});
+    nodes.push({text:()=>orbs>=4?'You\'re glowing, you know. You have '+orbs+' Light Orbs. Go pray at the statue!':'The Goddess trades strength for light. Four Light Orbs each time. You have '+orbs+' right now'+(cleared?', and you\'ve cleared '+cleared+' shrine'+(cleared>1?'s':'')+'.':'.'),goto:0});
+    nodes.push({text:()=>['Those huge brutes, the Warroks, can throw a grown man across a field. Save before you pick a fight with one.','Kick a monster (R) and it really flies. My grandfather swore by it.','If you climb a tower, the land around it shows up on your map.','The zombies are slow by day. At night, they sprint.'][Math.floor(Math.random()*4)],goto:0});
+    nodes.push({text:()=>['Cabbages on the left, wheat on the right, apples by the fence. The soil here is the best on the island.','I water at dawn and pull weeds till dusk. Somebody has to feed this village.','The monsters never cross the lanterns. Nobody knows why. I don\'t ask.'][Math.floor(Math.random()*3)],goto:0});
+    open('Mira',nodes);
+  }
+  const LINES=['Back again? The cabbages are coming in nicely, if I say so myself.','Careful out there. I patched up the last adventurer with wheat sacks.','Need something?','Lovely day for weeding. Every day is a lovely day for weeding.'];
+  function pickLine(){return LINES[Math.floor(Math.random()*LINES.length)]}
+  function pray(){
+    const opts=[{label:'Heart Container (+1 heart)',fn:()=>trade('heart')},{label:'Stamina Vessel (+25% stamina)',fn:()=>trade('stamina')},{label:'Leave',fn:()=>null}];
+    open('Goddess Statue',[{text:()=>orbs>=4?'A soft voice fills your mind: "You have brought '+orbs+' Light Orbs. Offer four, and I will grant you strength."':'A soft voice fills your mind: "Bring me four Light Orbs from the shrines, and I will grant you strength." You have '+orbs+'.',
+      opts:orbs>=4?opts:[{label:'Leave',fn:()=>null}]},
+      {text:()=>lastGift,end:true}]);
+  }
+  let lastGift='';
+  function trade(kind){
+    if(orbs<4)return null;orbs-=4;
+    if(kind==='heart'){P.maxHearts++;P.hearts=P.maxHearts;lastGift='Your heart grows stronger. Heart Container received! ♥ ('+P.maxHearts+' hearts)'}
+    else{P.maxStamina+=25;P.stamina=P.maxStamina;lastGift='Your breath deepens. Stamina Vessel received! (stamina '+P.maxStamina+')'}
+    renderHearts();updateCounts();save();sfx('tower');
+    statue.userData.flash=1.5;
+    if(HERO.ready&&HERO.actions.powerUp){P.freezeT=2.0;heroOnce('powerUp',1.0)}
+    return 1;
+  }
+  // ---------- per-frame ----------
+  updaters.push(dt=>{
+    cd=Math.max(0,cd-dt);
+    if(conv)P.freezeT=Math.max(P.freezeT,0.1);
+    updateNPC(dt);
+    const night=stars.material.opacity;
+    for(const w of windows)w.material.emissiveIntensity=0.15+1.6*night;
+    M.lamp.emissiveIntensity=0.3+2.2*night;
+    const o=statue.userData.orb;o.rotation.y+=dt*0.8;o.position.y=6.9+Math.sin(clock*1.5)*0.1;
+    if(statue.userData.flash>0){statue.userData.flash-=dt;M.orb.emissiveIntensity=1.6+statue.userData.flash*4}else M.orb.emissiveIntensity=1.6+0.4*Math.sin(clock*2);
+  });
+  function prompt(){
+    if(conv||cd>0||P.inShrine)return null;
+    const p=P.pos;
+    if(NPC.ready&&Math.hypot(p.x-NPC.g.position.x,p.z-NPC.g.position.z)<2.6&&Math.abs(p.y-NPC.g.position.y)<2)return{text:'[E] Talk to Mira',fn:talkMira};
+    if(Math.hypot(p.x-C.x,p.z-C.z)<5.2)return{text:'[E] Pray at the Goddess Statue',fn:pray};
+    return null;
+  }
+  const inside=(x,z,pad)=>Math.hypot(x-C.x,z-C.z)<R+(pad||0);
+  if(window.__dbg)window.__dbg.VILLAGE={C,NPC,talkMira,pray,setOrbs:v=>{orbs=v;updateCounts()},get orbs(){return orbs},get conv(){return conv}};
+  return{prompt,inside,C,NPC,get talking(){return !!conv}};
+})();
+
+// =====================================================================
 // PAUSE MENU & SAVES — Esc / P / ☰: Resume, Save (3 slots + autosave),
 // Load, Settings (grass, mouse, volume), Controls, Quit to title.
 // =====================================================================
@@ -3163,7 +3404,7 @@ window.MENU=(()=>{
   const autoEl=document.createElement('div');autoEl.id='autoNote';autoEl.textContent='⟳ Autosaved';document.getElementById('hud').appendChild(autoEl);
   function autoNote(){autoEl.classList.add('on');setTimeout(()=>autoEl.classList.remove('on'),1800)}
   function safeNow(){
-    if(!started||P.inShrine||P.cine||menuOpen||invOpen||mapOpen||P.hearts<=0||P.state!=='ground'||P.freezeT>0||P.launchT>0)return false;
+    if(!started||P.inShrine||P.cine||dialogOpen||menuOpen||invOpen||mapOpen||P.hearts<=0||P.state!=='ground'||P.freezeT>0||P.launchT>0)return false;
     if(typeof MONSTERS!=='undefined'&&MONSTERS.some(m=>!m.dead&&m.alerted&&Math.hypot(m.g.position.x-P.pos.x,m.g.position.z-P.pos.z)<45))return false;
     return true;
   }
@@ -3233,7 +3474,7 @@ window.MENU=(()=>{
     render();
   });
   function toggle(v){
-    if(v&&(!started||invOpen||mapOpen))return;
+    if(v&&(!started||invOpen||mapOpen||dialogOpen))return;
     open=v;menuOpen=v;ui.style.display=v?'flex':'none';page='main';confirmKey='';
     if(v){try{document.exitPointerLock&&document.exitPointerLock()}catch(e){}render()}
   }
