@@ -37,7 +37,6 @@ An open-world exploration game that runs in the browser, inspired by *Breath of 
 | W into a cliff | Climb · X to let go |
 | F / click | Swing sword (keep tapping for a 3-hit combo) · in mid-air: jump slash |
 | Q / right-click (hold) | Raise shield to block |
-| E | Interact (shrines, towers) |
 | E | Interact · pick up · open chests |
 | Esc / P / ☰ | Pause menu: save to 3 slots, load, settings, controls, quit |
 | I / Tab | Inventory (Enter use/equip · X drop · Esc close) |
