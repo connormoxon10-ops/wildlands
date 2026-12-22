@@ -1218,11 +1218,23 @@ function siteOK(x,z,minH,maxH,maxS){const h=terrainH(x,z);return h>=minH&&h<=max
 // ---------- shrines ----------
 const shrines=[];
 function makeShrine(x,z,i){
-  const h=Math.min(terrainH(x,z),terrainH(x+3,z),terrainH(x-3,z),terrainH(x,z+3),terrainH(x,z-3));
+  // the platform sits above the highest ground under it, so the hillside can never bury the entry circle
+  const ringH=(r,f)=>{let v=f==='max'?-1e9:1e9;for(let k=0;k<16;k++){const a=k/16*Math.PI*2,t=terrainH(x+Math.cos(a)*r,z+Math.sin(a)*r);v=f==='max'?Math.max(v,t):Math.min(v,t)}return v};
+  const h=Math.max(terrainH(x,z),ringH(1.5,'max'),ringH(3,'max'),ringH(4,'max'))+0.1;
+  const lo=Math.min(ringH(4,'min'),ringH(7,'min'),ringH(11,'min'));
   const g=new THREE.Group();g.position.set(x,h,z);
-  const stone=lam(0x5d5f66);
+  const stone=lam(0x5d5f66),stepMat=lam(0x6a6c72);
   const base=new THREE.Mesh(new THREE.CylinderGeometry(3.2,3.7,0.9,8),stone);base.position.y=0.05;g.add(base);
-  const step=new THREE.Mesh(new THREE.CylinderGeometry(4.3,4.6,1.4,8),lam(0x6a6c72));step.position.y=-0.65;g.add(step);
+  {const sk=h-lo+1.5,skirt=new THREE.Mesh(new THREE.CylinderGeometry(3.7,3.7,sk,8),stone);skirt.position.y=-0.4-sk/2;g.add(skirt)}
+  // terraces down to the ground (0.58 m each, a normal step), as many as the slope needs
+  const tiers=[];
+  for(let k=1;k<=16;k++){
+    const top=0.5-0.58*k,r=3.4+0.7*k,under=ringH(r-0.4,'min')-h;
+    if(top<under-0.05&&k>1)break;
+    const ht=top-(lo-h)+1.2,m=new THREE.Mesh(new THREE.CylinderGeometry(r,r+0.1,ht,8),k%2?stepMat:stone);m.position.y=top-ht/2;g.add(m);
+    tiers.push({r,top:h+top});
+    if(top<under)break;
+  }
   const core=new THREE.Mesh(new THREE.CylinderGeometry(1.5,1.7,2.6,8),lam(0x2b2d36));core.position.y=2.0;g.add(core);
   const domeMat=glow(ORANGE),ringMat=glow(ORANGE,1.2);
   const dome=new THREE.Mesh(new THREE.SphereGeometry(1.75,12,8,0,Math.PI*2,0,Math.PI/2),domeMat);dome.position.y=3.3;g.add(dome);
@@ -1231,8 +1243,8 @@ function makeShrine(x,z,i){
   const beam=new THREE.Mesh(new THREE.CylinderGeometry(0.45,0.45,260,8,1,true),beamMat);beam.position.y=133;g.add(beam);
   g.traverse(o=>{if(o.isMesh&&o!==beam){o.castShadow=true;o.receiveShadow=true}});
   scene.add(g);
-  addObs({x,z,r:4.45,pr:4.4,top:h+0.05,base:h-1.4,step:1.4});
-  addObs({x,z,r:3.4,pr:3.3,top:h+0.5,base:h,step:1.0});
+  for(const t of tiers)addObs({x,z,r:t.r+0.05,pr:t.r-0.05,top:t.top,base:lo-1});
+  addObs({x,z,r:3.4,pr:3.3,top:h+0.5,base:lo-1});
   addObs({x,z,r:1.6,top:Infinity});
   return{i,x,z,y:h,done:false,discovered:false,g,domeMat,ringMat,beamMat,dome};
 }
@@ -1555,7 +1567,7 @@ updaters.push(dt=>{
   drawMinimap();
 });
 addEventListener('keydown',e=>{if(mapOpen&&(e.code==='KeyM'||e.code==='Escape')&&!e.repeat){toggleMap(false);delete pressed[e.code]}});
-if(location.hash==='#debug')window.__th=terrainH,window.__dbg={P,towers,shrines,seeds,blobs,cam,toggleMap,setDay:t=>dayTime=t,get trial(){return trial}};
+if(location.hash==='#debug')window.__th=terrainH,window.__dbg={groundAt:(x,z,y)=>groundAt(x,z,y),nearObs:(x,z,f)=>nearObs(x,z,f),P,towers,shrines,seeds,blobs,cam,toggleMap,setDay:t=>dayTime=t,get trial(){return trial}};
 setInterval(()=>{if(mapOpen)drawBigMap()},250);
 addEventListener('beforeunload',()=>save());
 addEventListener('keydown',e=>{if(e.code==='KeyC'&&started&&!e.repeat){P.crouch=!P.crouch;toast(P.crouch?'Sneaking':'Standing',900)}});
