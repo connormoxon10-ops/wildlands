@@ -9,6 +9,34 @@
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 html,body{margin:0;height:100%;overflow:hidden;background:#0c1a24;font-family:'Trebuchet MS','Segoe UI',system-ui,sans-serif;user-select:none;-webkit-user-select:none}
 canvas#game{display:block;width:100vw;height:100vh;cursor:crosshair}
+#menuBtn{position:absolute;top:16px;right:198px;pointer-events:auto;width:42px;height:42px;border-radius:50%;border:2px solid rgba(255,255,255,.7);background:rgba(10,16,24,.55);color:#fff;font-size:20px;cursor:pointer;backdrop-filter:blur(4px)}
+#menuBtn:hover{background:rgba(220,190,110,.35)}
+#menu{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(5,9,14,.72);backdrop-filter:blur(6px);z-index:30;color:#f1ead8;font-family:Georgia,'Times New Roman',serif}
+#menu .mPanel{width:min(620px,92vw);max-height:90vh;overflow:auto;padding:28px 34px;border:1px solid rgba(232,201,120,.45);border-radius:14px;background:linear-gradient(180deg,rgba(24,34,46,.95),rgba(10,15,22,.97));box-shadow:0 20px 60px rgba(0,0,0,.6)}
+#menu h1{margin:0 0 18px;text-align:center;font-size:40px;font-weight:normal;letter-spacing:2px}
+#menu h2{margin:0 0 14px;font-size:22px;font-weight:normal;color:#e8c978}
+#menu button{font:inherit;cursor:pointer;color:#f1ead8;background:rgba(255,255,255,.06);border:1px solid rgba(232,201,120,.35);border-radius:8px;padding:10px 16px;transition:background .15s,border-color .15s}
+#menu button:hover{background:rgba(232,201,120,.2);border-color:#e8c978}
+#menu .mMain{display:flex;flex-direction:column;gap:10px}
+#menu .mMain button{font-size:19px;padding:12px}
+#menu .mNote{opacity:.65;font-size:14px;text-align:center;margin:16px 0 0}
+#menu .mSlots{display:flex;flex-direction:column;gap:10px}
+#menu .mSlot{display:flex;align-items:center;gap:14px;padding:10px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)}
+#menu .mThumb{width:128px;height:72px;border-radius:6px;object-fit:cover;background:rgba(255,255,255,.06);flex:none}
+#menu .mInfo{flex:1;display:flex;flex-direction:column;gap:3px;font-size:13px}
+#menu .mInfo b{font-size:17px;font-weight:normal;color:#e8c978}
+#menu .mInfo span{opacity:.8}
+#menu .mActs{display:flex;gap:6px;flex:none}
+#menu .mDel{padding:10px 12px}
+#menu .mBack{margin-top:16px}
+#menu .mSet{display:flex;flex-direction:column;gap:16px}
+#menu .mSet label{display:flex;align-items:center;gap:12px;font-size:16px}
+#menu .mSet label>select,#menu .mSet label>input{margin-left:auto}
+#menu .mSet output{width:44px;text-align:right;opacity:.8}
+#menu select{font:inherit;background:#1b2632;color:#f1ead8;border:1px solid rgba(232,201,120,.35);border-radius:6px;padding:6px}
+#menu .mKeys{width:100%;border-collapse:collapse;font-size:15px}
+#menu .mKeys td{padding:5px 8px;border-bottom:1px solid rgba(255,255,255,.07)}
+#menu .mKeys td:first-child{color:#e8c978;white-space:nowrap;width:40%}
 #hud{position:fixed;inset:0;pointer-events:none;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.85)}
 #hearts{position:absolute;top:16px;left:18px;font-size:30px;line-height:1;letter-spacing:1px}
 .h{display:inline-block;width:30px;text-align:center}
@@ -78,7 +106,7 @@ canvas#game{display:block;width:100vw;height:100vh;cursor:crosshair}
   <div id="toast"></div>
   <div id="prompt"></div>
   <div id="info"><div id="clock">06:00</div><div id="counts"></div></div>
-  <div id="keys">WASD move · Shift sprint · Space jump / glide<br>C sneak · X let go · F/click attack · R kick · Q/right-click block · E interact · I inventory · M map · G grass</div>
+  <div id="keys">WASD move · Shift sprint · Space jump / glide<br>C sneak · X let go · F/click attack · R kick · Q/right-click block · E interact · I inventory · M map · G grass · Esc menu</div>
 </div>
 <div id="flash"></div>
 <div id="mapUI"><canvas id="bigmap" width="720" height="720"></canvas><div>Click a blue shrine or tower to fast travel · M or Esc to close</div></div>
@@ -832,13 +860,13 @@ scene.add(player);
 const P={pos:SPAWN.clone(),vel:new V3(),state:'ground',stamina:100,maxStamina:100,exhausted:false,usedT:1,hearts:3,maxHearts:3,facing:0,
   safe:SPAWN.clone(),safeT:0,airTime:0,attackT:0,attackHitAt:0.2,hitPending:false,freezeT:0,slowT:0,landV:0,swordOut:false,idleT:0,invuln:0,grabCD:0,climb:null};
 const cam={yaw:Math.PI*0.75,pitch:0.32,dist:8};
-const keys={},pressed={};let started=false,mapOpen=false,locked=false,invOpen=false;
+const keys={},pressed={};let started=false,mapOpen=false,locked=false,invOpen=false,menuOpen=false;
 const updaters=[];
 
 // ---------- audio ----------
-let actx=null;
-function initAudio(){try{actx=actx||new(window.AudioContext||window.webkitAudioContext)();actx.resume&&actx.resume()}catch(e){}}
-function tone(f,dur,type,vol,delay){if(!actx)return;const t=actx.currentTime+(delay||0),o=actx.createOscillator(),g=actx.createGain();o.type=type||'sine';o.frequency.setValueAtTime(f,t);g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(vol||0.12,t+0.01);g.gain.exponentialRampToValueAtTime(0.0001,t+dur);o.connect(g).connect(actx.destination);o.start(t);o.stop(t+dur+0.05)}
+let actx=null,masterGain=null;
+function initAudio(){try{if(!actx){actx=new(window.AudioContext||window.webkitAudioContext)();masterGain=actx.createGain();masterGain.connect(actx.destination);let v=0.8;try{const o=JSON.parse(localStorage.getItem('wildlands-settings')||'{}');if(typeof o.vol==='number')v=o.vol}catch(e){}masterGain.gain.value=v}actx.resume&&actx.resume()}catch(e){}}
+function tone(f,dur,type,vol,delay){if(!actx)return;const t=actx.currentTime+(delay||0),o=actx.createOscillator(),g=actx.createGain();o.type=type||'sine';o.frequency.setValueAtTime(f,t);g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(vol||0.12,t+0.01);g.gain.exponentialRampToValueAtTime(0.0001,t+dur);o.connect(g).connect(masterGain||actx.destination);o.start(t);o.stop(t+dur+0.05)}
 const SFX={
   jump:()=>tone(330,0.12,'triangle',0.06),
   swing:()=>{tone(220,0.08,'sawtooth',0.04);tone(160,0.1,'sawtooth',0.03,0.03)},
@@ -895,7 +923,7 @@ document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockEl
 document.addEventListener('mousemove',e=>{
   if(!(locked||dragging)||mapOpen||invOpen)return;
   dragDist+=Math.abs(e.movementX)+Math.abs(e.movementY);
-  cam.yaw-=e.movementX*0.0028;cam.pitch=clamp(cam.pitch+e.movementY*0.0028,-0.4,1.35);
+  const ms=0.0028*(window.MENU?MENU.set.sens:1);cam.yaw-=e.movementX*ms;cam.pitch=clamp(cam.pitch+e.movementY*ms,-0.4,1.35);
 });
 canvas.addEventListener('wheel',e=>{cam.dist=clamp(cam.dist+e.deltaY*0.01,3.5,18);e.preventDefault()},{passive:false});
 function attack(){
@@ -2435,6 +2463,121 @@ const ITEMS=(()=>{
 
 if(window.__dbg)window.__dbg.ITEMS=ITEMS;
 
+// =====================================================================
+// PAUSE MENU & SAVES — Esc / P / ☰: Resume, Save (3 slots + autosave),
+// Load, Settings (grass, mouse, volume), Controls, Quit to title.
+// =====================================================================
+window.MENU=(()=>{
+  const SLOT='wildlands-slot-',SETTINGS='wildlands-settings',INVKEY='wildlands-inv-v1',TIMEKEY='wildlands-playtime';
+  let playTime=0;try{playTime=+localStorage.getItem(TIMEKEY)||0}catch(e){}
+  updaters.push(dt=>{playTime+=dt});
+  // ---------- settings ----------
+  const set={sens:1,vol:0.8};
+  try{Object.assign(set,JSON.parse(localStorage.getItem(SETTINGS)||'{}'))}catch(e){}
+  function saveSettings(){try{localStorage.setItem(SETTINGS,JSON.stringify(set))}catch(e){}}
+  // ---------- snapshot of the current game (thumbnail taken right after a frame renders) ----------
+  let shotWanted=null;
+  function grabThumb(){return new Promise(res=>{shotWanted=res})}
+  function afterRender(){if(!shotWanted)return;const r=shotWanted;shotWanted=null;
+    try{const c=document.createElement('canvas');c.width=256;c.height=144;const x=c.getContext('2d');
+      const W=canvas.width,H=canvas.height,ar=W/H,sw=ar>16/9?H*16/9:W,sh=ar>16/9?H:W*9/16;x.drawImage(canvas,(W-sw)/2,(H-sh)/2,sw,sh,0,0,256,144);r(c.toDataURL('image/jpeg',0.7))}catch(e){r('')}}
+  function fmtTime(s){s=Math.floor(s);const h=Math.floor(s/3600),m=Math.floor(s/60)%60;return h?h+' h '+m+' min':m+' min'}
+  function current(){
+    save(true);if(ITEMS.saveInv)ITEMS.saveInv();
+    let g=null,f=null,inv=null;try{g=localStorage.getItem(SAVE);f=localStorage.getItem(FOG);inv=localStorage.getItem(INVKEY)}catch(e){}
+    return{g,f,inv};
+  }
+  async function saveSlot(n){
+    const thumb=await grabThumb(),d=current();
+    const meta={when:Date.now(),play:playTime,hearts:P.hearts,max:P.maxHearts,orbs,seeds:seeds.filter(s=>s.got).length,gold:ITEMS.S.gold,thumb};
+    try{localStorage.setItem(SLOT+n,JSON.stringify({meta,data:d}));localStorage.setItem(TIMEKEY,String(playTime));toast('Game saved to slot '+n,1600);sfx('orb')}
+    catch(e){toast('Could not save: browser storage is full or blocked',2600)}
+    render();
+  }
+  function readSlot(n){try{return JSON.parse(localStorage.getItem(SLOT+n)||'null')}catch(e){return null}}
+  function loadSlot(n){
+    const s=readSlot(n);if(!s)return;
+    try{
+      const put=(k,v)=>v===null||v===undefined?localStorage.removeItem(k):localStorage.setItem(k,v);
+      put(SAVE,s.data.g);put(FOG,s.data.f);put(INVKEY,s.data.inv);localStorage.setItem(TIMEKEY,String(s.meta.play||0));
+      sessionStorage.setItem('wildlands-autostart','1');
+    }catch(e){toast('Could not load that save',2000);return}
+    location.reload();
+  }
+  function deleteSlot(n){try{localStorage.removeItem(SLOT+n)}catch(e){}render()}
+  // autosave keeps running in the background; also stamp the play time
+  setInterval(()=>{if(started)try{localStorage.setItem(TIMEKEY,String(playTime))}catch(e){}},10000);
+  // ---------- UI ----------
+  const ui=document.createElement('div');ui.id='menu';document.body.appendChild(ui);
+  const btn=document.createElement('button');btn.id='menuBtn';btn.textContent='☰';btn.title='Menu (Esc / P)';document.getElementById('hud').appendChild(btn);
+  btn.addEventListener('click',()=>toggle(true));
+  let open=false,page='main',confirmKey='';
+  function slotHTML(n){
+    const s=readSlot(n),k='s'+n;
+    if(!s)return '<div class="mSlot empty"><div class="mThumb"></div><div class="mInfo"><b>Slot '+n+'</b><span>Empty</span></div><div class="mActs">'+(page==='save'?'<button data-a="save" data-n="'+n+'">Save here</button>':'')+'</div></div>';
+    const m=s.meta,d=new Date(m.when);
+    const acts=page==='save'?'<button data-a="save" data-n="'+n+'">'+(confirmKey==='save'+k?'Overwrite?':'Save here')+'</button>':'<button data-a="load" data-n="'+n+'">'+(confirmKey==='load'+k?'Load? Unsaved progress is lost':'Load')+'</button>';
+    return '<div class="mSlot">'+(m.thumb?'<img class="mThumb" src="'+m.thumb+'" alt="">':'<div class="mThumb"></div>')+
+      '<div class="mInfo"><b>Slot '+n+'</b><span>'+d.toLocaleDateString()+' '+d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})+' · played '+fmtTime(m.play||0)+'</span>'+
+      '<span>♥ '+Math.ceil(m.hearts)+'/'+m.max+' · ◆ '+m.orbs+' orbs · ✦ '+m.seeds+' seeds · ◈ '+m.gold+' gold</span></div>'+
+      '<div class="mActs">'+acts+'<button class="mDel" data-a="del" data-n="'+n+'">'+(confirmKey==='del'+k?'Delete?':'✕')+'</button></div></div>';
+  }
+  function render(){
+    if(!open)return;
+    let h='<div class="mPanel"><h1>Wildlands</h1>';
+    if(page==='main'){
+      h+='<nav class="mMain">'+[['resume','Resume'],['save','Save game'],['load','Load game'],['settings','Settings'],['controls','Controls'],['quit','Quit to title']].map(([a,t])=>'<button data-a="'+a+'">'+(a==='quit'&&confirmKey==='quit'?'Quit? Unsaved progress since the last save or autosave is lost':t)+'</button>').join('')+'</nav>'+
+        '<p class="mNote">Your game also autosaves every few seconds in this browser. Played '+fmtTime(playTime)+'.</p>';
+    }else if(page==='save'||page==='load'){
+      h+='<h2>'+(page==='save'?'Save game':'Load game')+'</h2><div class="mSlots">'+[1,2,3].map(slotHTML).join('')+'</div>';
+      if(page==='load')h+='<p class="mNote">Loading reloads the island from that save.</p>';
+      h+='<button class="mBack" data-a="back">Back</button>';
+    }else if(page==='settings'){
+      h+='<h2>Settings</h2><div class="mSet">'+
+        '<label>Grass<select id="mGrass">'+GRASS_LEVELS.map((g,i)=>'<option value="'+i+'"'+(i===grassLevel?' selected':'')+'>'+g[1]+'</option>').join('')+'</select></label>'+
+        '<label>Mouse sensitivity<input id="mSens" type="range" min="0.3" max="2.5" step="0.1" value="'+set.sens+'"><output>'+set.sens.toFixed(1)+'×</output></label>'+
+        '<label>Sound volume<input id="mVol" type="range" min="0" max="1" step="0.05" value="'+set.vol+'"><output>'+Math.round(set.vol*100)+'%</output></label>'+
+        '</div><button class="mBack" data-a="back">Back</button>';
+    }else if(page==='controls'){
+      h+='<h2>Controls</h2><table class="mKeys">'+[['WASD','Move'],['Mouse','Look around'],['Shift','Sprint · swim faster'],['C','Sneak'],['Space','Jump · glide in mid-air'],['W into a cliff','Climb · X to let go'],['F / Click','Attack · in mid-air: jump slash'],['R','Kick'],['Q / Right-click','Block with shield'],['E','Interact · pick up · open chests'],['I / Tab','Inventory'],['M','Map'],['G','Grass quality'],['Esc / P','This menu']].map(r=>'<tr><td>'+r[0]+'</td><td>'+r[1]+'</td></tr>').join('')+'</table><button class="mBack" data-a="back">Back</button>';
+    }
+    ui.innerHTML=h+'</div>';
+    const g=ui.querySelector('#mGrass');if(g)g.onchange=()=>{setGrassLevel(+g.value)};
+    const sn=ui.querySelector('#mSens');if(sn)sn.oninput=()=>{set.sens=+sn.value;sn.nextElementSibling.textContent=set.sens.toFixed(1)+'×';saveSettings()};
+    const vo=ui.querySelector('#mVol');if(vo)vo.oninput=()=>{set.vol=+vo.value;vo.nextElementSibling.textContent=Math.round(set.vol*100)+'%';applyVolume();saveSettings()};
+  }
+  ui.addEventListener('click',e=>{
+    const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,n=+b.dataset.n,k=a+'s'+n;
+    if(a==='resume'){toggle(false);try{const r=canvas.requestPointerLock&&canvas.requestPointerLock();if(r&&r.catch)r.catch(()=>{})}catch(e){}}
+    else if(a==='save'&&page!=='save'){page='save';confirmKey=''}
+    else if(a==='load'&&page!=='load'){page='load';confirmKey=''}
+    else if(a==='settings'||a==='controls'){page=a;confirmKey=''}
+    else if(a==='back'){page='main';confirmKey=''}
+    else if(a==='quit'){if(confirmKey==='quit'){save(true);location.reload();return}confirmKey='quit'}
+    else if(a==='save'){if(readSlot(n)&&confirmKey!==k){confirmKey=k}else{confirmKey='';ui.style.visibility='hidden';saveSlot(n).then(()=>{ui.style.visibility='visible'});return}}
+    else if(a==='load'){if(confirmKey!==k){confirmKey=k}else loadSlot(n)}
+    else if(a==='del'){if(confirmKey!==k){confirmKey=k}else{confirmKey='';deleteSlot(n)}}
+    render();
+  });
+  function toggle(v){
+    if(v&&(!started||invOpen||mapOpen))return;
+    open=v;menuOpen=v;ui.style.display=v?'flex':'none';page='main';confirmKey='';
+    if(v){try{document.exitPointerLock&&document.exitPointerLock()}catch(e){}render()}
+  }
+  addEventListener('keydown',e=>{
+    if(!started)return;
+    if((e.code==='Escape'||e.code==='KeyP')&&!e.repeat){
+      if(open){if(page!=='main'&&e.code==='Escape'){page='main';confirmKey='';render()}else toggle(false);return}
+      if(!invOpen&&!mapOpen)toggle(true);
+    }
+  },true);
+  // pressing Esc while the mouse is captured only releases it in most browsers, so open the menu then too
+  document.addEventListener('pointerlockchange',()=>{if(!document.pointerLockElement&&started&&!open&&!invOpen&&!mapOpen&&wasLocked)setTimeout(()=>{if(!document.pointerLockElement&&!invOpen&&!mapOpen)toggle(true)},50);wasLocked=!!document.pointerLockElement});
+  let wasLocked=false;
+  function applyVolume(){if(masterGain)masterGain.gain.value=set.vol}
+  return{set,afterRender,toggle,applyVolume,isOpen:()=>open};
+})();
+
 // ---------- start ----------
 const playBtn=document.getElementById('play');
 playBtn.disabled=false;playBtn.textContent='Play';
@@ -2443,6 +2586,7 @@ playBtn.addEventListener('click',()=>{
   try{const r=canvas.requestPointerLock&&canvas.requestPointerLock();if(r&&r.catch)r.catch(()=>{})}catch(e){}
   toast('Explore the wilds',2200);
 });
+try{if(sessionStorage.getItem('wildlands-autostart')){sessionStorage.removeItem('wildlands-autostart');setTimeout(()=>{initAudio();started=true;document.getElementById('start').style.display='none';toast('Save loaded',2000)},0)}}catch(e){}
 document.getElementById('reset').addEventListener('click',()=>{try{localStorage.removeItem('wildlands-save-v1');localStorage.removeItem('wildlands-fog-v1')}catch(e){}location.reload()});
 
 let last=performance.now();
@@ -2450,14 +2594,14 @@ function frame(now){
   requestAnimationFrame(frame);
   const raw=Math.min(0.1,(now-last)/1000);last=now;
   const steps=Math.max(1,Math.ceil(raw/0.034)),dt=raw/steps;
-  if(started&&!mapOpen&&!invOpen)for(let i=0;i<steps;i++){
+  if(started&&!mapOpen&&!invOpen&&!menuOpen)for(let i=0;i<steps;i++){
     updatePlayer(dt);for(const f of updaters)f(dt);
     for(const k in pressed)delete pressed[k];
     if(mapOpen)break;
   }
   updateSky(started&&!mapOpen?raw:raw*0.2);
   updateCamera(raw);animatePlayer(mapOpen?0:raw);drawStamina();
-  renderer.render(scene,camera);
+  renderer.render(scene,camera);if(window.MENU)MENU.afterRender();
   if(typeof ITEMS!=='undefined')ITEMS.frame(raw);
   for(const k in pressed)delete pressed[k];
 }
