@@ -773,11 +773,16 @@ const clouds=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,1),new THRE
 {let n=0;for(let c=0;c<44;c++){const cx=(rand()*2-1)*1100,cz=(rand()*2-1)*1100,cy=150+rand()*60;for(let k=0;k<5;k++){const s=14+rand()*16;dummy.position.set(cx+(rand()-0.5)*50,cy+rand()*6,cz+(rand()-0.5)*30);dummy.rotation.set(0,0,0);dummy.scale.set(s*1.6,s*0.55,s);dummy.updateMatrix();clouds.setMatrixAt(n++,dummy.matrix)}}}
 scene.add(clouds);
 
-let dayTime=0.30;const DAY_LEN=480;
+let dayTime=0.30;
+// Long days, short nights: daylight (6:00–18:00) lasts DAY_REAL seconds, night (18:00–6:00) NIGHT_REAL.
+// The clock eases between the two speeds around sunrise and sunset instead of jumping.
+const DAY_REAL=720,NIGHT_REAL=180;
 const sunDir=new V3(),lightDir=new V3();
 const C={dTop:new THREE.Color(0x3d7fd9),dBot:new THREE.Color(0xb9dcf5),nTop:new THREE.Color(0x050814),nBot:new THREE.Color(0x141c33),dusk:new THREE.Color(0xf29a5c),sunW:new THREE.Color(0xfff1d6),sunO:new THREE.Color(0xffa860),moon:new THREE.Color(0x7f90c8),wD:new THREE.Color(0x2a77a8),wN:new THREE.Color(0x0c2238)};
 function updateSky(dt){
-  dayTime=(dayTime+dt/DAY_LEN)%1;
+  {const e=Math.sin((dayTime-0.25)*Math.PI*2),k=clamp(e/0.15*0.5+0.5,0,1),w=k*k*(3-2*k);
+   const rate=0.5/(NIGHT_REAL+(DAY_REAL-NIGHT_REAL)*w);   // half a cycle per day or per night
+   dayTime=(dayTime+dt*rate)%1}
   const a=(dayTime-0.25)*Math.PI*2,elev=Math.sin(a);
   sunDir.set(Math.cos(a),elev,0.35).normalize();
   const day=smooth(-0.15,0.25,elev),dusk=(1-Math.min(1,Math.abs(elev)/0.32))*(elev>-0.25?1:0);
