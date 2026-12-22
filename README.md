@@ -119,3 +119,13 @@ A farming village sits on open ground near the start; it's the little house icon
 ## Day and night
 
 A full day lasts about 15 minutes: around **12 minutes of daylight** (6:00–18:00) and **3 minutes of night**. The clock speeds up through dusk and slows again at dawn. Zombies are faster at night.
+
+### More villagers
+- **Elder Tobin** (bald, white beard) knows the island's history and the shrines.
+- **Vesper**, the pale horned wanderer, trades in rumours: hidden seeds, treasure, Warroks.
+- **Arissa**, the hooded scout, knows how to survive the wilds: sneaking, climbing, gliding, towers.
+- They stroll between stops around the square, stop to look around, and turn to face you when you come close. Press **E** to talk.
+
+### Training yard
+- **Sir Rowan** and **Sir Garrick** spar in the fenced ring by the village. They circle each other and take turns attacking; blocks ring out with a clang and a burst of sparks, and sometimes a blow lands and staggers the defender. They carry the Paladin's own sword and shield.
+- Walk up and they stop to talk. Ask them for combat advice, or who's winning.
