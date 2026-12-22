@@ -959,14 +959,14 @@ function attack(){
 function groundAt(x,z,py){
   if(P.inShrine&&typeof DUNGEON!=='undefined'&&DUNGEON.active)return DUNGEON.ground(x,z,py);
   let h=terrainH(x,z);
-  nearObs(x,z,o=>{if(o.top!==Infinity&&py>=o.top-0.7&&o.top>h&&Math.hypot(x-o.x,z-o.z)<o.pr)h=o.top});
+  nearObs(x,z,o=>{if(o.top!==Infinity&&py>=o.top-(o.step||0.7)&&o.top>h&&Math.hypot(x-o.x,z-o.z)<o.pr)h=o.top});
   for(const c of columns)if(py>=c.top-0.7&&c.top>h&&Math.hypot(x-c.x,z-c.z)<c.pr)h=c.top;
   return h;
 }
 function collide(p){
   if(P.inShrine&&typeof DUNGEON!=='undefined'&&DUNGEON.active){DUNGEON.collide(p);return}
   nearObs(p.x,p.z,o=>{
-    if(p.y>=o.top-0.7)return;
+    if(p.y>=o.top-(o.step||0.7))return;
     const dx=p.x-o.x,dz=p.z-o.z,d=Math.hypot(dx,dz),m=o.r+0.4;
     if(d<m&&d>1e-4){p.x=o.x+dx/d*m;p.z=o.z+dz/d*m}
   });
@@ -1197,16 +1197,18 @@ function makeShrine(x,z,i){
   const h=Math.min(terrainH(x,z),terrainH(x+3,z),terrainH(x-3,z),terrainH(x,z+3),terrainH(x,z-3));
   const g=new THREE.Group();g.position.set(x,h,z);
   const stone=lam(0x5d5f66);
-  const base=new THREE.Mesh(new THREE.CylinderGeometry(3.2,3.7,1.2,8),stone);base.position.y=0.2;g.add(base);
+  const base=new THREE.Mesh(new THREE.CylinderGeometry(3.2,3.7,0.9,8),stone);base.position.y=0.05;g.add(base);
+  const step=new THREE.Mesh(new THREE.CylinderGeometry(4.3,4.6,1.4,8),lam(0x6a6c72));step.position.y=-0.65;g.add(step);
   const core=new THREE.Mesh(new THREE.CylinderGeometry(1.5,1.7,2.6,8),lam(0x2b2d36));core.position.y=2.0;g.add(core);
   const domeMat=glow(ORANGE),ringMat=glow(ORANGE,1.2);
   const dome=new THREE.Mesh(new THREE.SphereGeometry(1.75,12,8,0,Math.PI*2,0,Math.PI/2),domeMat);dome.position.y=3.3;g.add(dome);
-  const ring=new THREE.Mesh(new THREE.TorusGeometry(2.4,0.1,6,32),ringMat);ring.rotation.x=Math.PI/2;ring.position.y=0.85;g.add(ring);
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(2.4,0.1,6,32),ringMat);ring.rotation.x=Math.PI/2;ring.position.y=0.55;g.add(ring);
   const beamMat=new THREE.MeshBasicMaterial({color:ORANGE,transparent:true,opacity:0.28,depthWrite:false,fog:false,blending:THREE.AdditiveBlending});
   const beam=new THREE.Mesh(new THREE.CylinderGeometry(0.45,0.45,260,8,1,true),beamMat);beam.position.y=133;g.add(beam);
   g.traverse(o=>{if(o.isMesh&&o!==beam){o.castShadow=true;o.receiveShadow=true}});
   scene.add(g);
-  addObs({x,z,r:3.4,pr:3.3,top:h+0.8,base:h});
+  addObs({x,z,r:4.45,pr:4.4,top:h+0.05,base:h-1.4,step:1.4});
+  addObs({x,z,r:3.4,pr:3.3,top:h+0.5,base:h,step:1.0});
   addObs({x,z,r:1.6,top:Infinity});
   return{i,x,z,y:h,done:false,discovered:false,g,domeMat,ringMat,beamMat,dome};
 }
@@ -1472,9 +1474,9 @@ updaters.push(dt=>{
   }
   for(const s of shrines){
     if(!P.inShrine&&Math.hypot(p.x-s.x,p.z-s.z)<5.5){
-      if(s.done)promptText='Shrine cleared ✓ · step onto the lift to revisit';
+      if(s.done)promptText='Shrine cleared ✓ · stand on the glowing circle to revisit';
       else if(trial&&trial.s===s)promptText='Gather the light motes!';
-      else if(!trial)promptText='Step onto the glowing lift to enter the shrine';
+      else if(!trial)promptText='Stand on the glowing circle beside the pillar to enter';
     }
   }
   if(P.inShrine||(typeof DUNGEON!=='undefined'&&DUNGEON.anim)){promptText='';action=null;const dp=typeof DUNGEON!=='undefined'&&DUNGEON.prompt();if(dp){promptText=dp.text;action=dp.fn||null}}
@@ -2756,9 +2758,9 @@ const DUNGEON=(()=>{
               ['platform','crystal'],['block','platform'],['glide','crystal'],['crystal','glide'],['platform','block'],['block','crystal']];
   function shrineName(s){return NAME_A[s.i%NAME_A.length]+(NAME_B[(s.i*7+3)%NAME_B.length])+' Shrine'}
   // ---------- outdoor lift pads on every shrine ----------
-  const padGeo=new THREE.CylinderGeometry(1.0,1.0,0.12,32),ringGeo=new THREE.TorusGeometry(1.05,0.06,6,40);ringGeo.rotateX(Math.PI/2);
+  const padGeo=new THREE.CylinderGeometry(1.0,1.0,0.14,32),ringGeo=new THREE.TorusGeometry(1.05,0.06,6,40);ringGeo.rotateX(Math.PI/2);
   for(const s of shrines){
-    const a=s.i*1.7;s.padX=s.x+Math.sin(a)*2.35;s.padZ=s.z+Math.cos(a)*2.35;s.padY=s.y+0.8;
+    const a=s.i*1.7;s.padX=s.x+Math.sin(a)*2.35;s.padZ=s.z+Math.cos(a)*2.35;s.padY=s.y+0.5;
     const pm=new THREE.MeshStandardMaterial({color:0x101418,emissive:s.done?ORB:EMB,emissiveIntensity:0.9});
     const pad=new THREE.Mesh(padGeo,pm);pad.position.set(s.padX,s.padY+0.06,s.padZ);scene.add(pad);
     const ring=new THREE.Mesh(ringGeo,pm);ring.position.copy(pad.position);ring.position.y+=0.05;scene.add(ring);
@@ -3070,7 +3072,7 @@ const DUNGEON=(()=>{
         s.padT=(s.padT||0)+dt;s.pad.position.y=s.padY+0.06-Math.min(0.08,s.padT*0.2);
         if(s.padT>0.45){s.padT=0;enter(s)}
       }
-      for(const s of shrines)if(s.pad){s.pad.rotation.y+=dt*0.4;s.padMat.emissiveIntensity=0.7+0.4*Math.sin(clock*2.5+s.i)}
+      for(const s of shrines)if(s.pad){s.pad.rotation.y+=dt*0.4;s.padMat.emissiveIntensity=1.0+0.6*Math.sin(clock*2.5+s.i)}
       return;
     }
     // inside
