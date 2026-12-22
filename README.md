@@ -1,0 +1,79 @@
+# Wildlands
+
+An open-world exploration game that runs in the browser, inspired by *Breath of the Wild*. There's no build step: just `index.html` plus a character file in `models/`. Three.js loads from a CDN.
+
+## Features
+- **Inventory (I or Tab):** a BotW-style menu with Weapons, Shields, Armor, Materials and Food tabs, a slot grid and a rotating 3D view of the selected item. Eat or drink, equip, unequip and drop items
+- **32 detailed items, all built in 3D:** food and potions (apples, mushrooms, meat, honey, health, stamina and swift elixirs), ores, gems and monster parts worth gold, 6 weapons, 4 shields and 5 trinkets (Ring of Vigor, Ring of Fortitude, Amulet of Swiftness, Climber's Gloves, Glider Charm) with real effects
+- **Finding things:** about 270 items glint across the island (press E to pick up), 16 treasure chests hold the best gear and gold, and monsters drop loot when defeated
+- Realistic trees near you: branching trunks, leafy canopies and pine boughs that sway in the wind, with fluttering leaves and sunlight shining through
+- Detailed terrain: textured grass, rock, sand and snow, swaying GPU grass with flowers, realistic water with waves, reflections and shoreline foam (press **G** to change the grass quality)
+- **The Paladin:** the hero is a Mixamo Paladin with his sword and shield built into the model, using the Sword and Shield pack for movement and combat
+- **Combat:** a 3-hit slash combo, a **jump slash** (attack in mid-air: he leaps and slams down, hitting everything around for triple damage with a shockwave), a kick (R) that knocks monsters back, shield blocking (Q or right-click) with sideways strafing, hit reactions
+- **Sneaking (C):** crouch to move quietly. Monsters only notice you at about half the usual distance
+- **Zombies:** 16 Parasite zombies shamble around by day and sprint at night. They scream when they spot you and take 4 hits
+- **Mutants:** 12 hostile Mixamo mutants roam the island. They roar when they spot you, chase you and swipe. Block a swipe to stagger them. They take 6 sword hits to defeat and respawn later
+- Locomotion pack movement for the hero: idle, walk, run, a leaping jump, and sideways strafing while the shield is raised
+- A Mixamo character with 30 animations: idle, run, sword run, jump, fall, hard landing, climbing up and down, hanging, gliding, swimming, treading water, two sword slashes, drawing and sheathing the sword, pulling the tower lever, and fainting
+- A procedurally generated island with mountains, forests, lakes, beaches and ocean
+- Climb any cliff, rock or tower. Glide from high places, swim, and sprint. All of these use a stamina wheel
+- A day/night cycle with stars. Blobs get faster at night
+- 12 **shrines**, each with a timed trial. Every 4 Light Orbs earns a heart container or a stamina vessel
+- 5 **towers**: climb one and activate it to reveal that part of the map
+- 80 hidden **Forest Seeds** on boulders, mountain peaks and under trees
+- A map with fog of war (press **M**) and fast travel to cleared shrines and towers
+- Apples restore hearts. Falls, blobs and drowning hurt you
+- Progress saves automatically in your browser
+
+## Controls
+| Key | Action |
+|---|---|
+| WASD / arrows | Move |
+| Mouse | Look (click to lock the pointer, or drag) |
+| Shift | Sprint / swim faster |
+| C | Sneak (crouch) |
+| R | Kick |
+| Space | Jump · press again in the air to glide · jump while climbing |
+| W into a cliff | Climb · X to let go |
+| F / click | Swing sword (keep tapping for a 3-hit combo) · in mid-air: jump slash |
+| Q / right-click (hold) | Raise shield to block |
+| E | Interact (shrines, towers) |
+| E | Interact · pick up · open chests |
+| I / Tab | Inventory (Enter use/equip · X drop · Esc close) |
+| M | Map |
+| G | Grass quality (High / Medium / Off) |
+| Scroll | Zoom camera |
+
+## Files
+```
+index.html        the whole game
+models/hero.glb   the Paladin hero and all his animations (about 3.4 MB)
+models/mutant.glb the mutant enemy and its animations (about 1.3 MB)
+models/zombie.glb the zombie enemy and its animations (about 1.5 MB)
+README.md
+```
+
+## Put it on GitHub Pages
+1. Create a new repository on GitHub, for example `wildlands`.
+2. Unzip the project, then drag **everything** (`index.html`, `README.md` and the `models` folder) onto **Add file → Upload files → Commit**. The `models` folder has to stay a folder.
+3. Go to **Settings → Pages**. Under *Build and deployment*, choose **Deploy from a branch**, then pick `main` and `/ (root)`, and **Save**.
+4. After a minute your game is live at `https://YOUR-USERNAME.github.io/wildlands/`.
+
+To run it locally, start a tiny web server in the folder (`python3 -m http.server`) and open `http://localhost:8000`. If you double-click `index.html` instead, browsers block it from loading the `models` files, so you'll get the simple blocky hero and no mutants.
+
+## Changing the character
+`models/hero.glb` was made from Mixamo FBX files: one character plus its animations, with the textures shrunk to 1024 px and the baked-in root motion removed. To use another Mixamo character, download it with the same animations and ask for it to be converted the same way. Animation names the game looks for: `idle run runSword jump fall land climbUp climbDown hang swim tread slash1 slash2 draw sheathe lever die` plus `walk strafeL strafeR` and the combat set `cIdle cWalk cRun cJump cSlash1 cSlash2 cSlash3 cBlock cImpact cDeath`. The mutant uses `idle walk run swipe roar die`; the zombie uses `idle walk run attack alert die`. Each monster's health, speed, damage and count are in `MONSTER_TYPES` in `index.html`.
+
+Shield placement is set by `SHIELD_ARM` and `SHIELD_BACK`.
+
+Sword placement on the hand and back is set by `SWORD_HAND` and `SWORD_BACK` in `index.html`.
+
+## Credits
+Character and animations from [Mixamo](https://www.mixamo.com) (Adobe).
+
+## Tweaking
+Everything is in `index.html`:
+- `mulberry32(1337)` is the world seed. Change the number to get a different island.
+- `DAY_LEN` sets the length of a full day in seconds.
+- `WORLD` sets the island size. `N` sets the terrain resolution.
+- Shrine, tower, seed and blob counts are set in the loops in the STAGE 2 section.
