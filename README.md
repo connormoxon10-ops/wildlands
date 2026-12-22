@@ -37,7 +37,7 @@ An open-world exploration game that runs in the browser, inspired by *Breath of 
 | W into a cliff | Climb · X to let go |
 | F / click | Swing sword (keep tapping for a 3-hit combo) · in mid-air: jump slash |
 | Q / right-click (hold) | Raise shield to block |
-| E | Interact · pick up · open chests |
+| E | Interact · pick up · open chests · altar |
 | Esc / P / ☰ | Pause menu: save to 3 slots, load, settings, controls, quit |
 | I / Tab | Inventory (Enter use/equip · X drop · Esc close) |
 | M | Map |
@@ -94,3 +94,18 @@ Defeated monsters **ragdoll**: the killing blow throws the body, which tumbles a
 - **Autosave** runs every 2 minutes, and after activating a tower, finishing a shrine or beating a boss. It only saves when you're safe: on the ground, out of combat, with no menus open. A small "⟳ Autosaved" note appears when it does.
 - **If you fall**, you return to your **newest save** (autosave or one of your three slots) with full hearts. Anything since that save is lost, so save before a boss fight.
 - **Esc → Load game** lists the autosave plus your 3 slots.
+
+## Shrines
+
+Every shrine has a glowing **lift** on its base. Step onto it and it carries you down into a sealed puzzle dungeon:
+
+1. **Entry hall** with the lift.
+2. **Two puzzle rooms.** The door at the end of each one opens when you solve it. Each shrine mixes two of these:
+   - **Weight of Stone:** walk into stone blocks to push them onto the glowing plates. If a block gets stuck, strike the orange crystal by the entrance to reset them.
+   - **Crystal Lights:** strike crystals with your sword. Each hit flips that crystal and its neighbours. Turn them all blue.
+   - **Drifting Stones:** jump across moving platforms over a chasm. Falling costs half a heart and sends you back to the room's entrance.
+   - **Swift Descent:** climb to the balcony, step on the plate, then glide across the chasm before the door shuts.
+3. **Reward room** with a treasure chest (gear, elixirs or gems, plus gold) and the **altar**: press E to receive the Light Orb.
+4. Ride the lift behind the altar back to the surface. You can also leave anytime from the entry lift.
+
+Shrines 7–12 are harder: two blocks, five crystals, faster platforms that also rise and fall, and a shorter timer.

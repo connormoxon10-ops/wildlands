@@ -51,6 +51,12 @@ canvas#game{display:block;width:100vw;height:100vh;cursor:crosshair}
 #deathScreen.on{opacity:1;pointer-events:auto}
 #deathScreen h1{font-size:56px;font-weight:normal;letter-spacing:4px;margin:0 0 10px;color:#e8b0a0}
 #deathScreen p{opacity:.75;font-size:18px}
+#fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .7s;z-index:25}
+#fade.on{opacity:1}
+#shrineTitle{position:absolute;top:24%;left:50%;transform:translateX(-50%);text-align:center;opacity:0;transition:opacity 1.2s;font-family:Georgia,'Times New Roman',serif;pointer-events:none}
+#shrineTitle.on{opacity:1}
+#shrineTitle b{display:block;font-size:44px;font-weight:normal;letter-spacing:4px;color:#bdf2ff;text-shadow:0 0 18px rgba(58,214,255,.6)}
+#shrineTitle span{display:block;margin-top:8px;font-size:18px;letter-spacing:2px;color:#f3e6c4}
 #hud{position:fixed;inset:0;pointer-events:none;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.85)}
 #hearts{position:absolute;top:16px;left:18px;font-size:30px;line-height:1;letter-spacing:1px}
 .h{display:inline-block;width:30px;text-align:center}
@@ -766,6 +772,7 @@ function updateSky(dt){
   skyMat.uniforms.sunDir.value.copy(sunDir);skyMat.uniforms.glow.value.setRGB(1,0.85,0.6).lerp(new THREE.Color(1,0.95,0.8),smooth(0,0.4,elev)).multiplyScalar(smooth(-0.12,0.05,elev));
   clouds.material.emissive.setScalar(0.05+0.3*day);
   clouds.rotation.y+=dt*0.003;
+  if(typeof DUNGEON!=='undefined')DUNGEON.lighting();
   const cp=camera.position;
   sky.position.copy(cp);stars.position.copy(cp);
   sunDisc.position.copy(cp).addScaledVector(sunDir,1000);
@@ -950,14 +957,16 @@ function attack(){
 
 // ---------- physics ----------
 function groundAt(x,z,py){
+  if(P.inShrine&&typeof DUNGEON!=='undefined'&&DUNGEON.active)return DUNGEON.ground(x,z,py);
   let h=terrainH(x,z);
-  nearObs(x,z,o=>{if(o.top!==Infinity&&py>=o.top-0.7&&o.top>h&&Math.hypot(x-o.x,z-o.z)<o.pr)h=o.top});
+  nearObs(x,z,o=>{if(o.top!==Infinity&&py>=o.top-(o.step||0.7)&&o.top>h&&Math.hypot(x-o.x,z-o.z)<o.pr)h=o.top});
   for(const c of columns)if(py>=c.top-0.7&&c.top>h&&Math.hypot(x-c.x,z-c.z)<c.pr)h=c.top;
   return h;
 }
 function collide(p){
+  if(P.inShrine&&typeof DUNGEON!=='undefined'&&DUNGEON.active){DUNGEON.collide(p);return}
   nearObs(p.x,p.z,o=>{
-    if(p.y>=o.top-0.7)return;
+    if(p.y>=o.top-(o.step||0.7))return;
     const dx=p.x-o.x,dz=p.z-o.z,d=Math.hypot(dx,dz),m=o.r+0.4;
     if(d<m&&d>1e-4){p.x=o.x+dx/d*m;p.z=o.z+dz/d*m}
   });
@@ -968,6 +977,7 @@ function collide(p){
   }
 }
 function tryClimb(wish){
+  if(P.inShrine)return null;
   const p=P.pos;
   for(const c of columns){
     const dx=p.x-c.x,dz=p.z-c.z,d=Math.hypot(dx,dz);
@@ -1040,11 +1050,12 @@ function hurt(halves,sx,sz){
   }
   return 'hit';
 }
-function respawn(){P.pos.copy(P.safe);P.vel.set(0,0,0);P.state='ground';P.climb=null;P.stamina=P.maxStamina;P.exhausted=false}
+function respawn(){if(typeof DUNGEON!=='undefined')DUNGEON.forceExit();P.pos.copy(P.safe);P.vel.set(0,0,0);P.state='ground';P.climb=null;P.stamina=P.maxStamina;P.exhausted=false}
 
 const wish=new V3();
 function updatePlayer(dt){
   const p=P.pos,v=P.vel;
+  if(P.cine){v.set(0,0,0);P.state='ground';return}
   P.freezeT=Math.max(0,P.freezeT-dt);P.slowT=Math.max(0,P.slowT-dt);
   const fr=P.freezeT>0?0:1;
   const ix=fr*(((keys.KeyD||keys.ArrowRight)?1:0)-((keys.KeyA||keys.ArrowLeft)?1:0));
@@ -1063,7 +1074,7 @@ function updatePlayer(dt){
   if(P.state==='climb'){drain=climbUpdate(dt,wish,moving)}
   else{
     const th=terrainH(p.x,p.z);
-    if(P.state!=='swim'&&th<WATER-1.3&&p.y<WATER-0.8){P.state='swim';v.y=0;if(P.jumpSlash){P.jumpSlash=false;P.attackT=0;if(typeof HERO!=='undefined')HERO.lock=null}}
+    if(!P.inShrine&&P.state!=='swim'&&th<WATER-1.3&&p.y<WATER-0.8){P.state='swim';v.y=0;if(P.jumpSlash){P.jumpSlash=false;P.attackT=0;if(typeof HERO!=='undefined')HERO.lock=null}}
     if(P.state==='swim'){
       const fast=sprint&&can&&moving,sp=fast?6:3.2;
       drain=fast?18:(moving?2.5:1.5);
@@ -1103,7 +1114,7 @@ function updatePlayer(dt){
             if(grounded){v.y=10.5;P.state='air';P.airTime=0;sfx('jump')}
             else if(P.airTime>0.2&&can&&!P.jumpSlash&&!(P.launchT>0)){P.state='glide';sfx('glide')}
           }
-          if(grounded){const g=gradAt(p.x,p.z),s=Math.hypot(g[0],g[1]);if(s>1.25){v.x-=g[0]/s*18*dt;v.z-=g[1]/s*18*dt}}
+          if(grounded&&!P.inShrine){const g=gradAt(p.x,p.z),s=Math.hypot(g[0],g[1]);if(s>1.25){v.x-=g[0]/s*18*dt;v.z-=g[1]/s*18*dt}}
         }
         if(P.state!=='ground')P.airTime+=dt;
         p.x+=v.x*dt;p.y+=v.y*dt;p.z+=v.z*dt;
@@ -1125,7 +1136,7 @@ function updatePlayer(dt){
   if(drain>0){P.stamina-=drain*dt*(typeof ITEMS!=='undefined'?ITEMS.mods.drain():1);P.usedT=0;if(P.stamina<=0){P.stamina=0;P.exhausted=true}}
   else{P.usedT+=dt;if(P.state==='ground'&&P.usedT>0.4){P.stamina=Math.min(P.maxStamina,P.stamina+(P.exhausted?28:45)*dt);if(P.exhausted&&P.stamina>=P.maxStamina)P.exhausted=false}}
   // safe spot
-  if(P.state==='ground'&&terrainH(p.x,p.z)>WATER+0.5&&slopeAt(p.x,p.z)<0.6){P.safeT+=dt;if(P.safeT>1){P.safe.copy(p);P.safeT=0}}
+  if(!P.inShrine&&P.state==='ground'&&terrainH(p.x,p.z)>WATER+0.5&&slopeAt(p.x,p.z)<0.6){P.safeT+=dt;if(P.safeT>1){P.safe.copy(p);P.safeT=0}}
 }
 
 // ---------- animation ----------
@@ -1161,7 +1172,8 @@ function updateCamera(dt){
   camT.copy(P.pos);camT.y+=1.6;
   const cp=Math.cos(cam.pitch);
   camP.set(camT.x+Math.sin(cam.yaw)*cp*cam.dist,camT.y+Math.sin(cam.pitch)*cam.dist,camT.z+Math.cos(cam.yaw)*cp*cam.dist);
-  const gh=terrainH(camP.x,camP.z)+0.6;if(camP.y<gh)camP.y=gh;
+  if(P.inShrine&&typeof DUNGEON!=='undefined'&&DUNGEON.active)DUNGEON.camClamp(camT,camP);
+  else{const gh=terrainH(camP.x,camP.z)+0.6;if(camP.y<gh)camP.y=gh}
   if(typeof camShake!=='undefined'&&camShake>0){camShake=Math.max(0,camShake-dt);const a=camShake*0.5;camP.x+=(Math.random()-0.5)*a;camP.y+=(Math.random()-0.5)*a;camP.z+=(Math.random()-0.5)*a}
   camera.position.copy(camP);camera.lookAt(camT);
   const targetFov=P.state==='glide'?72:(Math.hypot(P.vel.x,P.vel.z)>9?69:65);
@@ -1185,16 +1197,18 @@ function makeShrine(x,z,i){
   const h=Math.min(terrainH(x,z),terrainH(x+3,z),terrainH(x-3,z),terrainH(x,z+3),terrainH(x,z-3));
   const g=new THREE.Group();g.position.set(x,h,z);
   const stone=lam(0x5d5f66);
-  const base=new THREE.Mesh(new THREE.CylinderGeometry(3.2,3.7,1.2,8),stone);base.position.y=0.2;g.add(base);
+  const base=new THREE.Mesh(new THREE.CylinderGeometry(3.2,3.7,0.9,8),stone);base.position.y=0.05;g.add(base);
+  const step=new THREE.Mesh(new THREE.CylinderGeometry(4.3,4.6,1.4,8),lam(0x6a6c72));step.position.y=-0.65;g.add(step);
   const core=new THREE.Mesh(new THREE.CylinderGeometry(1.5,1.7,2.6,8),lam(0x2b2d36));core.position.y=2.0;g.add(core);
   const domeMat=glow(ORANGE),ringMat=glow(ORANGE,1.2);
   const dome=new THREE.Mesh(new THREE.SphereGeometry(1.75,12,8,0,Math.PI*2,0,Math.PI/2),domeMat);dome.position.y=3.3;g.add(dome);
-  const ring=new THREE.Mesh(new THREE.TorusGeometry(2.4,0.1,6,32),ringMat);ring.rotation.x=Math.PI/2;ring.position.y=0.85;g.add(ring);
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(2.4,0.1,6,32),ringMat);ring.rotation.x=Math.PI/2;ring.position.y=0.55;g.add(ring);
   const beamMat=new THREE.MeshBasicMaterial({color:ORANGE,transparent:true,opacity:0.28,depthWrite:false,fog:false,blending:THREE.AdditiveBlending});
   const beam=new THREE.Mesh(new THREE.CylinderGeometry(0.45,0.45,260,8,1,true),beamMat);beam.position.y=133;g.add(beam);
   g.traverse(o=>{if(o.isMesh&&o!==beam){o.castShadow=true;o.receiveShadow=true}});
   scene.add(g);
-  addObs({x,z,r:3.4,pr:3.3,top:h+0.8,base:h});
+  addObs({x,z,r:4.45,pr:4.4,top:h+0.05,base:h-1.4,step:1.4});
+  addObs({x,z,r:3.4,pr:3.3,top:h+0.5,base:h,step:1.0});
   addObs({x,z,r:1.6,top:Infinity});
   return{i,x,z,y:h,done:false,discovered:false,g,domeMat,ringMat,beamMat,dome};
 }
@@ -1378,6 +1392,7 @@ big.addEventListener('click',e=>{
   for(const s of shrines)if(s.done){const d=Math.hypot(w2m(s.x)*k-mx,w2m(s.z)*k-my);if(d<bd){bd=d;best={x:s.x+4.5,z:s.z+4.5,name:'shrine'}}}
   for(const t of towers)if(t.active){const d=Math.hypot(w2m(t.x)*k-mx,w2m(t.z)*k-my);if(d<bd){bd=d;best={x:t.x,z:t.z,y:t.top,name:'tower'}}}
   if(!best){toast('Fast travel works to blue (cleared) shrines and towers',2200);return}
+  if(typeof DUNGEON!=='undefined')DUNGEON.forceExit();
   P.pos.set(best.x,best.y!==undefined?best.y:terrainH(best.x,best.z),best.z);if(best.name==='tower'){P.pos.x+=2;}
   P.vel.set(0,0,0);P.state='ground';P.climb=null;P.safe.copy(P.pos);
   toggleMap(false);toast('Traveled to '+best.name,1800);sfx('glide');
@@ -1458,12 +1473,13 @@ updaters.push(dt=>{
     }
   }
   for(const s of shrines){
-    if(Math.hypot(p.x-s.x,p.z-s.z)<5.5){
-      if(s.done)promptText='Shrine cleared ✓';
+    if(!P.inShrine&&Math.hypot(p.x-s.x,p.z-s.z)<5.5){
+      if(s.done)promptText='Shrine cleared ✓ · stand on the glowing circle to revisit';
       else if(trial&&trial.s===s)promptText='Gather the light motes!';
-      else if(!trial){promptText='[E] Begin shrine trial';action=()=>{if(HERO.ready&&HERO.actions.cast){P.freezeT=0.8;heroOnce('cast',1.3)}startTrial(s)}}
+      else if(!trial)promptText='Stand on the glowing circle beside the pillar to enter';
     }
   }
+  if(P.inShrine||(typeof DUNGEON!=='undefined'&&DUNGEON.anim)){promptText='';action=null;const dp=typeof DUNGEON!=='undefined'&&DUNGEON.prompt();if(dp){promptText=dp.text;action=dp.fn||null}}
   promptEl.style.display=promptText?'block':'none';promptEl.textContent=promptText;
   if(action&&pressed.KeyE)action();
 
@@ -1789,7 +1805,7 @@ function heroPose(dt){
     L.C.getWorldPosition(_vc);
     const lift=_vc.y-(p.y+deltas[i]);
     const fw=w*(1-smooth(0.12,0.3,lift));
-    if(fw>0.01){
+    if(fw>0.01&&!P.inShrine){
       const e=0.6,nx=-(terrainH(_vc.x+e,_vc.z)-terrainH(_vc.x-e,_vc.z))/(2*e),nz=-(terrainH(_vc.x,_vc.z+e)-terrainH(_vc.x,_vc.z-e))/(2*e);
       _v1.set(nx,1,nz).normalize();_q1.setFromUnitVectors(_UP,_v1);_q1.slerp(_qId,1-fw*0.8);
       L.B.getWorldQuaternion(_qb);L.C.getWorldQuaternion(_qa);
@@ -2102,7 +2118,7 @@ updaters.push(dt=>{
     if(mu.flash>0){mu.flash-=dt;for(const m of mu.mats)m.emissive.setRGB(mu.flash>0?0.6:0,0,0)}
     const toP=Math.atan2(dx,dz);
     let sp=0,face=null;
-    const canSee=d<T.sight*(P.crouch?0.45:1)&&P.state!=='swim'&&Math.abs(dy)<8&&P.hearts>0;
+    const canSee=!P.inShrine&&d<T.sight*(P.crouch?0.45:1)&&P.state!=='swim'&&Math.abs(dy)<8&&P.hearts>0;
     const A=mu.atk,rg=mu.rage||1;
     if(T.boss)mu.leapCD=Math.max(0,(mu.leapCD||0)-dt);
     if(mu.state==='stagger'){mu.lock-=dt;if(mu.lock<=0)mu.state='chase'}
@@ -2145,7 +2161,7 @@ updaters.push(dt=>{
       if(mu.state==='attack'&&mu.atkT>A.end){mu.state='chase';mu.cd=T.boss?0.5/rg:0.9}
     }else{
       if(canSee&&!mu.alerted){mu.alerted=true;mu.state='alert';mu.lock=T.alert.lock;monPlay(mu,'alert',T.alert.ts,T.alert.start);if(d<60)sfx(T.sound)}
-      else if(mu.alerted&&d<45&&P.state!=='swim'&&P.hearts>0){
+      else if(mu.alerted&&d<45&&P.state!=='swim'&&P.hearts>0&&!P.inShrine){
         mu.state='chase';face=toP;
         const [anim,speed]=night?T.chase.night:T.chase.day;
         if(T.leap&&mu.leapCD<=0&&d>T.leap.min&&d<T.leap.max&&Math.abs(dy)<4&&mu.cd<=0){
@@ -2691,6 +2707,413 @@ const ITEMS=(()=>{
 if(window.__dbg)window.__dbg.ITEMS=ITEMS;
 
 // =====================================================================
+// SHRINE DUNGEONS — step onto a shrine's glowing lift and ride it down into
+// a sealed puzzle dungeon under the shrine: entry hall → two puzzle rooms
+// (doors open when solved) → treasure chest → altar with the Light Orb →
+// lift back to the surface. Puzzles: Weight of Stone (push blocks onto
+// plates), Crystal Lights (sword-hit crystals that flip their neighbours),
+// Drifting Stones (moving platforms over a pit), Swift Descent (timed gate,
+// glide from a balcony across a chasm). Each shrine mixes two of them.
+// =====================================================================
+const DUNGEON=(()=>{
+  const DY=-300;                       // dungeon floor height (sealed, far below the island)
+  const TAU=Math.PI*2;
+  // ---------- materials ----------
+  function tileTex(base,line,glow){
+    const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');
+    x.fillStyle=base;x.fillRect(0,0,256,256);
+    const r=mulberry32(77);
+    for(let i=0;i<2600;i++){const v=r()*36-18|0;x.fillStyle='rgba('+(v>0?'255,255,255':'0,0,0')+','+(Math.abs(v)/260)+')';x.fillRect(r()*256,r()*256,2+r()*5,2+r()*5)}
+    x.strokeStyle=line;x.lineWidth=5;x.strokeRect(2.5,2.5,251,251);
+    x.lineWidth=2;x.strokeStyle='rgba(0,0,0,.25)';x.beginPath();x.moveTo(128,8);x.lineTo(128,248);x.moveTo(8,128);x.lineTo(248,128);x.stroke();
+    if(glow){x.strokeStyle=glow;x.lineWidth=2;x.beginPath();x.arc(128,128,46,0,TAU);x.moveTo(128,82);x.lineTo(128,174);x.moveTo(82,128);x.lineTo(174,128);x.stroke()}
+    const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=4;return t;
+  }
+  const M={
+    floor:new THREE.MeshStandardMaterial({map:tileTex('#4b5562','#2a3038','rgba(255,170,80,.35)'),roughness:0.85,metalness:0.1}),
+    wall:new THREE.MeshStandardMaterial({map:tileTex('#3c4450','#232830'),roughness:0.9,metalness:0.05}),
+    dark:new THREE.MeshStandardMaterial({color:0x1d2128,roughness:0.9}),
+    block:new THREE.MeshStandardMaterial({map:tileTex('#6b6258','#3a342d','rgba(255,170,80,.6)'),roughness:0.8}),
+    orange:new THREE.MeshStandardMaterial({color:0x2a1a10,emissive:0xff8a2a,emissiveIntensity:1.3}),
+    blue:new THREE.MeshStandardMaterial({color:0x10202a,emissive:0x3ad6ff,emissiveIntensity:1.4}),
+    gold:new THREE.MeshStandardMaterial({color:0xd8a640,metalness:0.8,roughness:0.35}),
+    wood:new THREE.MeshStandardMaterial({color:0x5a3a22,roughness:0.8}),
+  };
+  const ORB=0x3ad6ff,EMB=0xff8a2a;
+  // box geometry with UVs scaled so the 2 m tile texture repeats instead of stretching
+  function boxGeo(w,h,d){
+    const g=new THREE.BoxGeometry(w,h,d),uv=g.attributes.uv,S=[[d,h],[d,h],[w,d],[w,d],[w,h],[w,h]];
+    for(let f=0;f<6;f++)for(let k=0;k<4;k++){const i=f*4+k;uv.setXY(i,uv.getX(i)*S[f][0]/2,uv.getY(i)*S[f][1]/2)}
+    return g;
+  }
+  // ---------- state ----------
+  let D=null;          // the dungeon you're in
+  let anim=null;       // lift ride in progress
+  const fadeEl=document.createElement('div');fadeEl.id='fade';document.body.appendChild(fadeEl);
+  const titleEl=document.createElement('div');titleEl.id='shrineTitle';document.getElementById('hud').appendChild(titleEl);
+  let chestsOpened=[];try{chestsOpened=JSON.parse(localStorage.getItem('wildlands-shrine-chests')||'[]')}catch(e){}
+  const NAME_A=['Ka','Mo','Ta','Ree','Sha','Ja','Oh','Kee','Ya','Mi','Do','Lo'],NAME_B=['oh','na','mo\'sa','dah','vay','kahm','toh','rah','ken','ni','go','sel'];
+  const PUZ={block:'Weight of Stone',crystal:'Crystal Lights',platform:'Drifting Stones',glide:'Swift Descent'};
+  const PLAN=[['block','crystal'],['crystal','platform'],['platform','glide'],['block','glide'],['crystal','block'],['glide','platform'],
+              ['platform','crystal'],['block','platform'],['glide','crystal'],['crystal','glide'],['platform','block'],['block','crystal']];
+  function shrineName(s){return NAME_A[s.i%NAME_A.length]+(NAME_B[(s.i*7+3)%NAME_B.length])+' Shrine'}
+  // ---------- outdoor lift pads on every shrine ----------
+  const padGeo=new THREE.CylinderGeometry(1.0,1.0,0.14,32),ringGeo=new THREE.TorusGeometry(1.05,0.06,6,40);ringGeo.rotateX(Math.PI/2);
+  for(const s of shrines){
+    const a=s.i*1.7;s.padX=s.x+Math.sin(a)*2.35;s.padZ=s.z+Math.cos(a)*2.35;s.padY=s.y+0.5;
+    const pm=new THREE.MeshStandardMaterial({color:0x101418,emissive:s.done?ORB:EMB,emissiveIntensity:0.9});
+    const pad=new THREE.Mesh(padGeo,pm);pad.position.set(s.padX,s.padY+0.06,s.padZ);scene.add(pad);
+    const ring=new THREE.Mesh(ringGeo,pm);ring.position.copy(pad.position);ring.position.y+=0.05;scene.add(ring);
+    s.pad=pad;s.padMat=pm;
+  }
+  // ---------- building ----------
+  function build(s){
+    const O=new V3(s.x,DY,s.z),root=new THREE.Group();root.position.copy(O);scene.add(root);
+    const solids=[],parts=[];let lights=0;
+    const ceil=[];const d={s,O,root,solids,ceil,parts,t:0,check:new V3(),pads:{},solvedRooms:0,orbTaken:s.done,chest:null,altar:null,timer:null};
+    function solid(x0,y0,z0,x1,y1,z1,mat,o){
+      const w=x1-x0,h=y1-y0,dd=z1-z0,m=new THREE.Mesh(boxGeo(w,h,dd),mat);
+      m.position.set((x0+x1)/2,(y0+y1)/2,(z0+z1)/2);m.receiveShadow=false;m.castShadow=false;root.add(m);
+      const b=Object.assign({x0:O.x+x0,y0:O.y+y0,z0:O.z+z0,x1:O.x+x1,y1:O.y+y1,z1:O.z+z1,mesh:m},o||{});
+      if(!(o&&o.ghost))solids.push(b);else ceil.push(b);return b;
+    }
+    function deco(geo,mat,x,y,z){const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);root.add(m);return m}
+    function light(x,y,z,col,int,dist){if(lights>=7)return;lights++;const l=new THREE.PointLight(col,int,dist||26,1.6);l.position.set(x,y,z);root.add(l)}
+    function sconce(x,z,h,side){deco(new THREE.BoxGeometry(0.25,0.7,0.25),M.orange,x,h,z);}
+    // a room: floor (optional), side walls, end walls with 3 m doorways, ceiling, glowing trim
+    function room(z0,z1,w,h,o){
+      o=o||{};const hw=w/2,T=1;
+      const fy=o.noFloor?-18:-1;   // rooms with a chasm get walls that go all the way down
+      if(!o.noFloor)solid(-hw,-1,z0,hw,0,z1,M.floor);
+      else solid(-hw,-19,z0,hw,-18,z1,M.dark,{ghost:true});
+      solid(-hw-T,fy,z0,-hw,h,z1,M.wall);solid(hw,fy,z0,hw+T,h,z1,M.wall);
+      solid(-hw-T,h,z0-T,hw+T,h+T,z1+T,M.wall,{ghost:true});
+      for(const [zz,back] of [[z0,true],[z1,false]]){
+        const door=back?!o.closedBack:!o.closedFront,za=back?zz-T:zz,zb=back?zz:zz+T;
+        if(door){solid(-hw-T,fy,za,-1.5,h,zb,M.wall);solid(1.5,fy,za,hw+T,h,zb,M.wall);solid(-1.5,4,za,1.5,h,zb,M.wall);if(o.noFloor)solid(-1.5,fy,za,1.5,-1,zb,M.wall)}
+        else solid(-hw-T,fy,za,hw+T,h,zb,M.wall);
+      }
+      for(const sx of[-1,1])deco(new THREE.BoxGeometry(0.12,0.12,z1-z0),M.orange,sx*(hw-0.06),h-0.4,(z0+z1)/2);
+      for(let zz=z0+4;zz<z1-2;zz+=8)for(const sx of[-1,1])sconce(sx*(hw-0.15),zz,2.6);
+    }
+    function corridor(z0,z1,gate){
+      solid(-1.5,-1,z0,1.5,0,z1,M.floor);solid(-2.5,-1,z0,-1.5,4.5,z1,M.wall);solid(1.5,-1,z0,2.5,4.5,z1,M.wall);
+      solid(-2.5,4,z0,2.5,5,z1,M.wall,{ghost:true});
+      if(gate){
+        const g=solid(-1.5,0,(z0+z1)/2-0.3,1.5,4,(z0+z1)/2+0.3,M.dark,{gate:true,open:0,want:0});
+        const glyph=deco(new THREE.BoxGeometry(1.2,1.2,0.05),M.orange,0,2,(z0+z1)/2-0.33);g.glyph=glyph;
+        return g;
+      }
+    }
+    function gateOpen(g,on){if(!g)return;if(on&&!g.want){sfx('orb');toast('A door opens…',1400)}g.want=on?1:0}
+    // ---- entry hall with the lift ----
+    room(0,12,12,7,{closedBack:true});
+    const liftIn=solid(-1.1,0,2.0,1.1,0.12,4.2,M.blue,{lift:true});liftIn.cx=0;liftIn.cz=3.1;
+    deco(new THREE.BoxGeometry(2.6,0.05,2.6),M.dark,0,0.01,3.1);
+    light(0,5.5,6,0xffc89a,1.6,22);
+    d.pads.entry=liftIn;d.check.set(O.x,O.y+0.2,O.z+6);
+    // ---- puzzle rooms ----
+    const plan=PLAN[s.i%PLAN.length],hard=s.i>=6;
+    let z=12;
+    corridor(z,z+3,false);z+=3;
+    const rooms=[];
+    for(let r=0;r<2;r++){
+      const kind=plan[r],len=kind==='crystal'?22:kind==='glide'?32:26,z0=z,z1=z+len;
+      room(z0,z1,20,kind==='glide'?11:9,{noFloor:kind==='platform'||kind==='glide'});
+      const gate=corridor(z1,z1+3,true);
+      const R={kind,z0,z1,gate,solved:false,check:new V3(O.x,O.y+0.2,O.z+z0+2)};
+      light(0,kind==='glide'?9.5:7.5,z0+len/2,kind==='crystal'?0xa8e6ff:0xffd2a8,2.2,34);
+      PUZZLES[kind](d,R,{solid,deco,light,gateOpen,hard,O,root});
+      rooms.push(R);z=z1+3;
+    }
+    d.rooms=rooms;
+    // ---- reward room: chest + altar + exit lift ----
+    const az0=z,az1=z+16;
+    room(az0,az1,14,8,{closedFront:true});
+    light(0,6.5,az0+8,0x9fe8ff,2.0,26);
+    // altar: steps, pedestal, floating orb
+    solid(-2.5,0,az0+9,2.5,0.4,az0+13,M.wall);solid(-1.6,0.4,az0+9.8,1.6,0.8,az0+12.2,M.wall);
+    deco(new THREE.CylinderGeometry(0.55,0.7,1.1,8),M.gold,0,1.35,az0+11);
+    const orb=deco(new THREE.IcosahedronGeometry(0.42,1),M.blue,0,2.4,az0+11);orb.visible=!s.done;
+    d.altar={x:O.x,z:O.z+az0+11,y:O.y+0.8,orb};
+    // exit lift (behind the altar)
+    const liftOut=solid(-1.1,0,az0+13.4,1.1,0.12,az0+15.4,s.done?M.blue:M.dark,{lift:true});liftOut.cx=0;liftOut.cz=az0+14.4;d.pads.exit=liftOut;
+    // treasure chest
+    if(!chestsOpened.includes(s.i)){
+      const cg=new THREE.Group();cg.position.set(-4.6,0,az0+5);cg.rotation.y=Math.PI/2;root.add(cg);
+      const body=new THREE.Mesh(new THREE.BoxGeometry(1.4,0.7,0.9),M.wood);body.position.y=0.35;cg.add(body);
+      const band=new THREE.Mesh(new THREE.BoxGeometry(1.44,0.12,0.94),M.gold);band.position.y=0.55;cg.add(band);
+      const lidP=new THREE.Group();lidP.position.set(0,0.7,-0.45);cg.add(lidP);
+      const lid=new THREE.Mesh(new THREE.CylinderGeometry(0.45,0.45,1.4,12,1,false,0,Math.PI),M.wood);lid.rotation.z=Math.PI/2;lid.position.z=0.45;lidP.add(lid);
+      const gl=new THREE.Mesh(new THREE.BoxGeometry(0.2,0.25,0.06),M.gold);gl.position.set(0,0.5,0.47);cg.add(gl);
+      solid(-5.05,0,az0+4.3,-4.15,0.7,az0+5.7,M.wood).mesh.visible=false;
+      d.chest={x:O.x-4.6,z:O.z+az0+5,y:O.y,lidP,open:false,t:0};
+    }
+    d.rooms.push({kind:'reward',z0:az0,z1:az1,check:new V3(O.x,O.y+0.2,O.z+az0+2),solved:true});
+    return d;
+  }
+  // ---------- puzzles ----------
+  const PUZZLES={
+    // push stone blocks onto pressure plates
+    block(d,R,k){
+      const n=k.hard?2:1,plates=[],blocks=[];
+      const layouts=[[[-6,6],[5,17]],[[6,7],[-5,18]]];
+      for(let i=0;i<n;i++){
+        const [bp,pp]=layouts[i];
+        const p=k.deco(new THREE.BoxGeometry(2.2,0.08,2.2),M.orange,pp[0],0.04,R.z0+pp[1]);
+        k.deco(new THREE.BoxGeometry(2.6,0.04,2.6),M.dark,pp[0],0.02,R.z0+pp[1]);
+        plates.push({m:p,x:k.O.x+pp[0],z:k.O.z+R.z0+pp[1],on:false});
+        const b=k.solid(bp[0]-0.95,0,R.z0+bp[1]-0.95,bp[0]+0.95,1.9,R.z0+bp[1]+0.95,M.block,{push:true,home:[bp[0],R.z0+bp[1]]});
+        blocks.push(b);
+      }
+      // low walls you have to route the block around
+      k.solid(-2,0,R.z0+10,6,1.0,R.z0+11,M.wall);
+      if(k.hard)k.solid(-8,0,R.z0+14,-3,1.0,R.z0+15,M.wall);
+      // reset crystal by the entrance
+      const rc=k.deco(new THREE.OctahedronGeometry(0.4),M.orange,-8.5,1.4,R.z0+1.6);
+      k.solid(-8.9,0,R.z0+1.2,-8.1,0.9,R.z0+2.0,M.wall);
+      R.hint='Push the stone blocks onto the glowing plates (walk into a block).';
+      R.update=(dt)=>{
+        // reset crystal: hit it to return the blocks
+        rc.rotation.y+=dt*1.5;
+        if(swordHits(k.O.x-8.5,k.O.z+R.z0+1.6,k.O.y+1.4)){for(const b of blocks){moveBox(b,k.O.x+b.home[0]-(b.x0+b.x1)/2,0,k.O.z+b.home[1]-(b.z0+b.z1)/2)}sfx('block');toast('The stones return',1200)}
+        let all=true;
+        for(const p of plates){
+          p.on=blocks.some(b=>Math.hypot((b.x0+b.x1)/2-p.x,(b.z0+b.z1)/2-p.z)<0.9);
+          p.m.material=p.on?M.blue:M.orange;if(!p.on)all=false;
+        }
+        if(all&&!R.solved){R.solved=true}
+        k.gateOpen(R.gate,all);
+      };
+    },
+    // lights-out crystals: a hit flips the crystal and its neighbours
+    crystal(d,R,k){
+      const n=k.hard?5:4,cr=[];const sp=3.4,x0=-(n-1)*sp/2;
+      for(let i=0;i<n;i++){
+        const x=x0+i*sp,zz=R.z0+11;
+        k.solid(x-0.6,0,zz-0.6,x+0.6,1.0,zz+0.6,M.wall);
+        const m=k.deco(new THREE.OctahedronGeometry(0.55),M.orange,x,1.9,zz);m.scale.y=1.5;
+        cr.push({m,x:k.O.x+x,z:k.O.z+zz,on:true});
+      }
+      // scramble from solved with a few presses (always solvable)
+      const r=mulberry32(d.s.i*31+7);let tries=0;
+      do{for(const c of cr)c.on=true;const presses=k.hard?3:2;const used=new Set();
+        for(let p=0;p<presses;p++){let j;do{j=Math.floor(r()*n)}while(used.has(j));used.add(j);for(const q of[j-1,j,j+1])if(cr[q])cr[q].on=!cr[q].on}
+      }while(cr.every(c=>c.on)&&++tries<10);
+      for(const c of cr)c.m.material=c.on?M.blue:M.orange;
+      // mural hint on the far wall
+      k.deco(new THREE.BoxGeometry(6,0.12,0.05),M.blue,0,5.2,R.z1-0.03);
+      R.hint='Strike the crystals until all of them glow blue. Each strike also flips its neighbours.';
+      R.update=(dt)=>{
+        for(let i=0;i<n;i++){const c=cr[i];c.m.rotation.y+=dt*(c.on?1.6:0.6);
+          if(!R.solved&&swordHits(c.x,c.z,k.O.y+1.9)){for(const q of[i-1,i,i+1])if(cr[q]){cr[q].on=!cr[q].on;cr[q].m.material=cr[q].on?M.blue:M.orange}sfx('block');break}}
+        if(!R.solved&&cr.every(c=>c.on)){R.solved=true;k.gateOpen(R.gate,true)}
+      };
+    },
+    // moving platforms over a bottomless pit
+    platform(d,R,k){
+      k.solid(-10,-1,R.z0,10,0,R.z0+3,M.floor);k.solid(-10,-1,R.z1-3,10,0,R.z1,M.floor);
+      k.deco(new THREE.BoxGeometry(20,0.05,R.z1-R.z0-6),M.dark,0,-14,(R.z0+R.z1)/2);
+      const plats=[],n=4,span=(R.z1-R.z0-6);
+      for(let i=0;i<n;i++){
+        const zz=R.z0+3+span*(i+0.5)/n,w=k.hard?2.6:3.2;
+        const b=k.solid(-w/2,-0.5,zz-w/2,w/2,0,zz+w/2,M.block,{mov:true});
+        b.amp=k.hard?6:4.5;b.ph=i*1.9;b.spd=k.hard?0.95:0.7;b.axis=i%2&&k.hard?'y':'x';b.base=[(b.x0+b.x1)/2,(b.y0+b.y1)/2,(b.z0+b.z1)/2];
+        plats.push(b);
+      }
+      R.hint='Ride the drifting stones across. Falling sends you back to the start of the room.';
+      R.update=(dt)=>{
+        for(const b of plats){
+          const t=d.t*b.spd+b.ph,cx=(b.x0+b.x1)/2,cy=(b.y0+b.y1)/2;
+          const tx=b.axis==='x'?b.base[0]+Math.sin(t)*b.amp:b.base[0],ty=b.axis==='y'?b.base[1]+Math.sin(t)*1.6:b.base[1];
+          moveBox(b,tx-cx,ty-cy,0);
+        }
+        const pz=P.pos.z-k.O.z;
+        if(!R.solved&&pz>R.z1-3&&P.state==='ground'){R.solved=true;k.gateOpen(R.gate,true)}
+      };
+    },
+    // timed gate: a plate up on a balcony, a chasm below — glide to the door before it shuts
+    glide(d,R,k){
+      const H=6.6,stepN=12,st=H/stepN,run=0.55,sz=R.z0+3;
+      k.solid(-10,-1,R.z0,10,0,R.z0+3,M.floor);                    // entry ledge
+      k.solid(-10,-1,R.z1-5,10,0,R.z1,M.floor);                    // landing by the door
+      k.deco(new THREE.BoxGeometry(20,0.05,R.z1-R.z0-8),M.dark,0,-14,(R.z0+R.z1)/2-1);
+      for(let i=0;i<stepN;i++)k.solid(6.5,-1,sz+i*run,10,st*(i+1),sz+(i+1)*run,M.wall);   // staircase up the right wall
+      const bz0=sz+stepN*run,bz1=bz0+2.6;
+      k.solid(-10,H-0.6,bz0,10,H,bz1,M.floor);                     // balcony across the room
+      k.solid(-10,H,bz1-0.15,6.5,H+0.9,bz1,M.wall);                // railing... with a gap to jump from
+      const plate=k.deco(new THREE.BoxGeometry(2,0.08,2),M.orange,-6,H+0.04,(bz0+bz1)/2);
+      const px=k.O.x-6,pz=k.O.z+(bz0+bz1)/2,py=k.O.y+H;
+      let left=0;const TIME=k.hard?6:7.5;
+      R.hint='Step on the plate up on the balcony, then glide (Space in mid-air) to the door before it closes.';
+      R.update=(dt)=>{
+        const onPlate=Math.hypot(P.pos.x-px,P.pos.z-pz)<1.1&&Math.abs(P.pos.y-py)<0.3&&P.state==='ground';
+        if(onPlate&&left<=0&&!R.solved){left=TIME;sfx('orb');k.gateOpen(R.gate,true)}
+        if(left>0){left-=dt;d.timer=left;plate.material=M.blue;
+          if(P.pos.z-k.O.z>R.z1+0.6){R.solved=true;left=0;d.timer=null}
+          else if(left<=0){left=0;d.timer=null;plate.material=M.orange;k.gateOpen(R.gate,false);toast('The door closed — try again',1600)}}
+      };
+    },
+  };
+  // ---------- helpers ----------
+  const _pos=new V3();
+  function moveBox(b,dx,dy,dz){b.x0+=dx;b.x1+=dx;b.y0+=dy;b.y1+=dy;b.z0+=dz;b.z1+=dz;b.mesh.position.x+=dx;b.mesh.position.y+=dy;b.mesh.position.z+=dz;
+    if(D&&D.stand===b){P.pos.x+=dx;P.pos.y+=Math.max(0,dy);P.pos.z+=dz}}
+  // did the player's swing land on this point this frame?
+  function swordHits(x,z,y){
+    if(!P.hitNow)return false;const dx=x-P.pos.x,dz=z-P.pos.z,d=Math.hypot(dx,dz);
+    return d<2.7&&Math.abs(y-(P.pos.y+1))<1.8&&(dx*Math.sin(P.facing)+dz*Math.cos(P.facing))/(d||1)>0.1;
+  }
+  function overlaps(b,o,m){return b.x0<o.x1-m&&b.x1>o.x0+m&&b.z0<o.z1-m&&b.z1>o.z0+m&&b.y0<o.y1-m&&b.y1>o.y0+m}
+  // ---------- physics hooks ----------
+  function ground(x,z,py){
+    let h=DY-200,st=null;const m=0.25;
+    for(const b of D.solids){
+      if(b.gate&&b.open>0.98)continue;
+      if(x>b.x0-m&&x<b.x1+m&&z>b.z0-m&&z<b.z1+m&&py>=b.y1-0.75&&b.y1>h){h=b.y1;st=b}
+    }
+    D.standCand=st;return h;
+  }
+  function collide(p){
+    const r=0.42;
+    for(const b of D.solids){
+      if(p.y>=b.y1-0.75||p.y+1.7<=b.y0)continue;
+      const cx=clamp(p.x,b.x0,b.x1),cz=clamp(p.z,b.z0,b.z1),dx=p.x-cx,dz=p.z-cz,d=Math.hypot(dx,dz);
+      if(d>=r)continue;
+      if(b.push&&P.state==='ground')tryPush(b);
+      if(d>1e-5){p.x=cx+dx/d*r;p.z=cz+dz/d*r}
+      else{const pen=[p.x-b.x0,b.x1-p.x,p.z-b.z0,b.z1-p.z],i=pen.indexOf(Math.min(...pen));
+        if(i===0)p.x=b.x0-r;else if(i===1)p.x=b.x1+r;else if(i===2)p.z=b.z0-r;else p.z=b.z1+r}
+    }
+  }
+  function tryPush(b){
+    if(wish.lengthSq()<0.01)return;
+    const bx=(b.x0+b.x1)/2,bz=(b.z0+b.z1)/2,dx=bx-P.pos.x,dz=bz-P.pos.z;
+    let ax=0,az=0;if(Math.abs(dx)>Math.abs(dz))ax=Math.sign(dx);else az=Math.sign(dz);
+    if(wish.x*ax+wish.z*az<0.6)return;
+    const step=2.2*D.dt;
+    const t={x0:b.x0+ax*step,x1:b.x1+ax*step,y0:b.y0,y1:b.y1,z0:b.z0+az*step,z1:b.z1+az*step};
+    for(const o of D.solids){if(o===b||(o.gate&&o.open>0.98))continue;if(overlaps(t,o,0.02))return}
+    moveBox(b,ax*step,0,az*step);D.pushT=0.15;
+  }
+  function camClamp(T,C){
+    // pull the camera in until it no longer sits inside a wall, floor or ceiling
+    const dir=_pos.subVectors(C,T),len=dir.length();dir.normalize();
+    let ok=0.6;
+    for(let s=0.6;s<=len;s+=0.2){const x=T.x+dir.x*s,y=T.y+dir.y*s,z=T.z+dir.z*s;let hit=false;
+      for(const b of D.allBoxes){if(x>b.x0-0.25&&x<b.x1+0.25&&y>b.y0-0.25&&y<b.y1+0.25&&z>b.z0-0.25&&z<b.z1+0.25){hit=true;break}}
+      if(hit)break;ok=s}
+    C.copy(T).addScaledVector(dir,ok);
+  }
+  // ---------- enter / exit ----------
+  function enter(s){
+    if(anim)return;
+    P.cine=true;P.vel.set(0,0,0);if(P.blocking)P.blocking=false;
+    anim={phase:'down',t:0,s};fadeEl.classList.add('on');sfx('glide');
+  }
+  function arrive(s){
+    D=build(s);
+    D.allBoxes=D.solids.concat(D.ceil);
+    P.inShrine=true;D.seen=new Set();
+    P.pos.set(D.O.x,D.O.y+6.2,D.O.z+3.1);P.safeShrine=P.pos.clone();P.facing=0;cam.yaw=Math.PI;cam.pitch=0.3;
+    anim={phase:'arrive',t:0,s};
+    titleEl.innerHTML='<b>'+shrineName(s)+'</b><span>'+D.rooms.slice(0,2).map(r=>PUZ[r.kind]).join(' · ')+'</span>';titleEl.classList.add('on');
+    setTimeout(()=>titleEl.classList.remove('on'),4200);
+  }
+  function leave(){
+    P.cine=true;P.vel.set(0,0,0);anim={phase:'up',t:0,s:D.s};fadeEl.classList.add('on');sfx('glide');
+  }
+  function surface(){
+    const s=D.s;scene.remove(D.root);D.root.traverse(o=>{if(o.isMesh)o.geometry.dispose()});D=null;P.inShrine=false;
+    P.pos.set(s.padX,s.padY+0.2,s.padZ);P.safe.copy(P.pos);P.state='ground';P.vel.set(0,0,0);
+    s.leftPad=true;anim={phase:'surface',t:0,s};
+    if(typeof trialEl!=='undefined'){trialEl.style.display='none'}
+  }
+  function forceExit(){if(D||anim){if(D){scene.remove(D.root);D=null}P.inShrine=false;P.cine=false;anim=null;fadeEl.classList.remove('on');trialEl.style.display='none'}}
+  function claimOrb(){
+    const s=D.s;D.orbTaken=true;D.altar.orb.visible=false;D.pads.exit.mesh.material=M.blue;
+    if(HERO.ready&&HERO.actions.powerUp){P.freezeT=2.2;heroOnce('powerUp',1.0)}
+    setShrineDone(s);s.padMat.emissive.setHex(ORB);orbs++;sfx('orb');
+    let msg='Light Orb obtained!';
+    if(orbs%4===0){rewards++;if(rewards%2===1){P.maxHearts++;P.hearts=P.maxHearts;msg='4 orbs → Heart Container! ♥'}else{P.maxStamina+=25;P.stamina=P.maxStamina;msg='4 orbs → Stamina Vessel!'}renderHearts()}
+    toast(msg+' Step on the lift to return.',3600);updateCounts();save();
+  }
+  function openChest(){
+    const c=D.chest;c.open=true;chestsOpened.push(D.s.i);try{localStorage.setItem('wildlands-shrine-chests',JSON.stringify(chestsOpened))}catch(e){}
+    const r=mulberry32(D.s.i*13+5);
+    const loot=[['royal_claymore',1],['crystal_blade',1],['kite_shield',1],['royal_shield',1],['ring_vigor',1],['climb_gloves',1],['glider_charm',1],['amulet_swift',1],['ring_fort',1],['health_elixir',2],['stamina_elixir',2],['ruby',2]];
+    const [id,n]=loot[Math.floor(r()*loot.length)];
+    if(typeof ITEMS!=='undefined'&&ITEMS.D&&ITEMS.D[id])ITEMS.give(id,n);
+    if(typeof ITEMS!=='undefined'&&ITEMS.D&&ITEMS.D.coins)ITEMS.give('coins',20+Math.floor(r()*30),true);
+    sfx('orb');
+  }
+  // ---------- per-frame ----------
+  updaters.push(dt=>{
+    // lift rides
+    if(anim){
+      anim.t+=dt;const s=anim.s;
+      if(anim.phase==='down'){P.pos.y=s.padY+0.06-anim.t*1.8;s.pad.position.y=s.padY+0.06-anim.t*1.8;if(anim.t>1.1){s.pad.position.y=s.padY+0.06;arrive(s)}}
+      else if(anim.phase==='arrive'){
+        const k=Math.min(1,anim.t/1.8),y=D.O.y+0.12+6.1*(1-k*k*(3-2*k)*1);
+        P.pos.set(D.O.x,y,D.O.z+3.1);
+        if(anim.t>0.3)fadeEl.classList.remove('on');
+        if(k>=1){anim=null;P.cine=false;P.state='ground';D.leftEntry=false}
+      }
+      else if(anim.phase==='up'){P.pos.y+=dt*2.2;if(anim.t>1.1)surface()}
+      else if(anim.phase==='surface'){if(anim.t>0.3)fadeEl.classList.remove('on');if(anim.t>1.0){anim=null;P.cine=false}}
+      return;
+    }
+    // outdoor: stepping onto a shrine's lift takes you down
+    if(!D){
+      for(const s of shrines){
+        const on=Math.hypot(P.pos.x-s.padX,P.pos.z-s.padZ)<0.95&&Math.abs(P.pos.y-s.padY)<0.5&&P.state==='ground';
+        if(!on){s.leftPad=false;s.padT=0;continue}
+        if(s.leftPad)continue;
+        s.padT=(s.padT||0)+dt;s.pad.position.y=s.padY+0.06-Math.min(0.08,s.padT*0.2);
+        if(s.padT>0.45){s.padT=0;enter(s)}
+      }
+      for(const s of shrines)if(s.pad){s.pad.rotation.y+=dt*0.4;s.padMat.emissiveIntensity=1.0+0.6*Math.sin(clock*2.5+s.i)}
+      return;
+    }
+    // inside
+    D.t+=dt;D.dt=dt;
+    D.stand=P.state==='ground'?D.standCand:null;
+    for(const g of D.solids)if(g.gate){const tgt=g.want;if(g.open!==tgt){const o=g.open;g.open=clamp(g.open+(tgt?dt:-dt)*1.2,0,1);const dy=-(g.open-o)*4.1;g.y0+=dy;g.y1+=dy;g.mesh.position.y+=dy;g.glyph.position.y+=dy;g.glyph.material=g.want?M.blue:M.orange}}
+    for(const R of D.rooms)if(R.update)R.update(dt);
+    // which room are you in → checkpoint + hint
+    const lz=P.pos.z-D.O.z;
+    D.rooms.forEach((R,i)=>{if(lz>R.z0+0.5&&lz<R.z0+3.5&&P.state==='ground'&&P.pos.y>D.O.y-0.5){R.check.copy(P.pos);D.check.copy(P.pos);if(!D.seen.has(i))D.seen.add(i)}});
+    // falling into a pit
+    if(P.pos.y<D.O.y-11){P.pos.copy(D.check);P.vel.set(0,0,0);P.state='ground';P.invuln=0;if(P.hearts>0.5){hurt(1)}if(typeof camShake!=='undefined')camShake=0.3}
+    // timers
+    if(D.timer!==null&&D.timer!==undefined){trialEl.style.display='block';trialEl.textContent='⏳ '+D.timer.toFixed(1)+'s'}else trialEl.style.display='none';
+    // chest lid
+    if(D.chest&&D.chest.open&&D.chest.t<1){D.chest.t+=dt*1.5;D.chest.lidP.rotation.x=-1.9*Math.min(1,D.chest.t)}
+    if(D.altar.orb.visible){D.altar.orb.rotation.y+=dt;D.altar.orb.position.y=2.4+Math.sin(D.t*2)*0.12}
+    // lifts back up: the exit lift after the altar, or the entry lift (after stepping off it once)
+    const onPad=(b)=>Math.hypot(P.pos.x-(D.O.x+b.cx),P.pos.z-(D.O.z+b.cz))<1.0&&Math.abs(P.pos.y-b.y1)<0.3&&P.state==='ground';
+    if(!onPad(D.pads.entry))D.leftEntry=true;
+    if((D.orbTaken&&onPad(D.pads.exit))||(D.leftEntry&&onPad(D.pads.entry))){D.padT=(D.padT||0)+dt;if(D.padT>0.5)leave()}else D.padT=0;
+  });
+  // prompts while inside (chest, altar, lifts)
+  function prompt(){
+    if(!D||anim)return null;
+    const p=P.pos;
+    if(D.chest&&!D.chest.open&&Math.hypot(p.x-D.chest.x,p.z-D.chest.z)<2.0)return{text:'[E] Open chest',fn:openChest};
+    if(!D.orbTaken&&Math.hypot(p.x-D.altar.x,p.z-D.altar.z)<2.6)return{text:'[E] Receive the Light Orb',fn:claimOrb};
+    if(D.orbTaken&&Math.hypot(p.x-D.altar.x,p.z-D.altar.z)<2.6)return{text:'Shrine complete · step on the lift to return'};
+    const lz=p.z-D.O.z;if(lz<6&&D.leftEntry)return{text:'Stand on the lift to return to the surface'};
+    return null;
+  }
+  function lighting(){
+    if(!D)return;
+    sun.intensity=0.12;hemi.intensity=0.42;scene.fog.color.setRGB(0.04,0.06,0.09);
+  }
+  if(window.__dbg)window.__dbg.DUNGEON={enter,get D(){return D},build};
+  return{ground,collide,camClamp,prompt,lighting,forceExit,get active(){return !!D},get anim(){return !!anim}};
+})();
+
+// =====================================================================
 // PAUSE MENU & SAVES — Esc / P / ☰: Resume, Save (3 slots + autosave),
 // Load, Settings (grass, mouse, volume), Controls, Quit to title.
 // =====================================================================
@@ -2740,7 +3163,7 @@ window.MENU=(()=>{
   const autoEl=document.createElement('div');autoEl.id='autoNote';autoEl.textContent='⟳ Autosaved';document.getElementById('hud').appendChild(autoEl);
   function autoNote(){autoEl.classList.add('on');setTimeout(()=>autoEl.classList.remove('on'),1800)}
   function safeNow(){
-    if(!started||menuOpen||invOpen||mapOpen||P.hearts<=0||P.state!=='ground'||P.freezeT>0||P.launchT>0)return false;
+    if(!started||P.inShrine||P.cine||menuOpen||invOpen||mapOpen||P.hearts<=0||P.state!=='ground'||P.freezeT>0||P.launchT>0)return false;
     if(typeof MONSTERS!=='undefined'&&MONSTERS.some(m=>!m.dead&&m.alerted&&Math.hypot(m.g.position.x-P.pos.x,m.g.position.z-P.pos.z)<45))return false;
     return true;
   }
