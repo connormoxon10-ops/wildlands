@@ -3055,7 +3055,7 @@ const DUNGEON=(()=>{
         const k=Math.min(1,anim.t/1.8),y=D.O.y+0.12+6.1*(1-k*k*(3-2*k)*1);
         P.pos.set(D.O.x,y,D.O.z+3.1);
         if(anim.t>0.3)fadeEl.classList.remove('on');
-        if(k>=1){anim=null;P.cine=false;P.state='ground';D.leftEntry=false;showHint(0)}
+        if(k>=1){anim=null;P.cine=false;P.state='ground';D.leftEntry=false}
       }
       else if(anim.phase==='up'){P.pos.y+=dt*2.2;if(anim.t>1.1)surface()}
       else if(anim.phase==='surface'){if(anim.t>0.3)fadeEl.classList.remove('on');if(anim.t>1.0){anim=null;P.cine=false}}
@@ -3080,7 +3080,7 @@ const DUNGEON=(()=>{
     for(const R of D.rooms)if(R.update)R.update(dt);
     // which room are you in → checkpoint + hint
     const lz=P.pos.z-D.O.z;
-    D.rooms.forEach((R,i)=>{if(lz>R.z0+0.5&&lz<R.z0+3.5&&P.state==='ground'&&P.pos.y>D.O.y-0.5){R.check.copy(P.pos);D.check.copy(P.pos);if(!D.seen.has(i)){D.seen.add(i);showHint(i)}}});
+    D.rooms.forEach((R,i)=>{if(lz>R.z0+0.5&&lz<R.z0+3.5&&P.state==='ground'&&P.pos.y>D.O.y-0.5){R.check.copy(P.pos);D.check.copy(P.pos);if(!D.seen.has(i))D.seen.add(i)}});
     // falling into a pit
     if(P.pos.y<D.O.y-11){P.pos.copy(D.check);P.vel.set(0,0,0);P.state='ground';P.invuln=0;if(P.hearts>0.5){hurt(1)}if(typeof camShake!=='undefined')camShake=0.3}
     // timers
@@ -3093,7 +3093,6 @@ const DUNGEON=(()=>{
     if(!onPad(D.pads.entry))D.leftEntry=true;
     if((D.orbTaken&&onPad(D.pads.exit))||(D.leftEntry&&onPad(D.pads.entry))){D.padT=(D.padT||0)+dt;if(D.padT>0.5)leave()}else D.padT=0;
   });
-  function showHint(i){const R=D.rooms[i];if(R&&R.hint)setTimeout(()=>{if(D)toast(R.hint,4200)},i===0?2500:200)}
   // prompts while inside (chest, altar, lifts)
   function prompt(){
     if(!D||anim)return null;
