@@ -88,3 +88,9 @@ Five **Warrok** bosses roam the island. They're huge, have a big health bar, and
 Beaten bosses drop rich loot (elixirs, gems, gold, and a chance at royal gear) and return after 5 minutes.
 
 Defeated monsters **ragdoll**: the killing blow throws the body, which tumbles and settles on the terrain. Kicks (R) send them flying. There are more monsters too (22 Mutants, 30 Zombies), they respawn after 35 s, and they keep finding their way back near you.
+
+## Saving & dying
+
+- **Autosave** runs every 2 minutes, and after activating a tower, finishing a shrine or beating a boss. It only saves when you're safe: on the ground, out of combat, with no menus open. A small "⟳ Autosaved" note appears when it does.
+- **If you fall**, you return to your **newest save** (autosave or one of your three slots) with full hearts. Anything since that save is lost, so save before a boss fight.
+- **Esc → Load game** lists the autosave plus your 3 slots.

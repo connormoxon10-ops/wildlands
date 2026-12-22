@@ -45,6 +45,12 @@ canvas#game{display:block;width:100vw;height:100vh;cursor:crosshair}
 #bossBar .bbLag,#bossBar .bbFill{position:absolute;left:0;top:0;bottom:0}
 #bossBar .bbLag{background:#f2d27a}
 #bossBar .bbFill{background:linear-gradient(180deg,#e2464a,#a51e24)}
+#autoNote{position:absolute;right:20px;bottom:64px;font-size:14px;opacity:0;transition:opacity .5s;color:#f3e6c4}
+#autoNote.on{opacity:.9}
+#deathScreen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(ellipse,rgba(40,0,0,.55),rgba(0,0,0,.92));color:#f1ead8;z-index:40;opacity:0;pointer-events:none;transition:opacity 1s;font-family:Georgia,'Times New Roman',serif}
+#deathScreen.on{opacity:1;pointer-events:auto}
+#deathScreen h1{font-size:56px;font-weight:normal;letter-spacing:4px;margin:0 0 10px;color:#e8b0a0}
+#deathScreen p{opacity:.75;font-size:18px}
 #hud{position:fixed;inset:0;pointer-events:none;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.85)}
 #hearts{position:absolute;top:16px;left:18px;font-size:30px;line-height:1;letter-spacing:1px}
 .h{display:inline-block;width:30px;text-align:center}
@@ -1028,7 +1034,7 @@ function hurt(halves,sx,sz){
   if(P.hearts>0&&typeof HERO!=='undefined'&&HERO.ready&&P.state==='ground'&&HERO.actions.cImpact&&!(HERO.lock&&HERO.lock.name==='lever')){P.attackT=0;P.hitPending=false;P.queued=false;heroOnce('cImpact',1.5)}
   flashEl.style.opacity=1;setTimeout(()=>flashEl.style.opacity=0,220);
   if(P.hearts<=0){
-    const wake=()=>{toast('You fainted… waking up somewhere safe');respawn();P.hearts=P.maxHearts;P.invuln=1.5;renderHearts()};
+    const wake=()=>{if(window.MENU&&MENU.deathReload())return;toast('You fainted… waking up somewhere safe');respawn();P.hearts=P.maxHearts;P.invuln=1.5;renderHearts()};
     if(typeof HERO!=='undefined'&&HERO.ready&&P.state!=='swim'){P.invuln=4;P.freezeT=2.6;P.state=P.state==='climb'?'air':P.state;P.climb=null;P.blocking=false;
       if(P.swordOut&&HERO.actions.cDeath)heroOnce('cDeath',1.0,null,wake);else heroOnce('die',1.7,null,wake)}else wake();
   }
@@ -1227,7 +1233,7 @@ function endTrial(ok){
     setShrineDone(s);orbs++;sfx('orb');
     let msg='Shrine cleared! Light Orb obtained';
     if(orbs%4===0){rewards++;if(rewards%2===1){P.maxHearts++;P.hearts=P.maxHearts;msg='4 orbs → Heart Container! ♥'}else{P.maxStamina+=25;P.stamina=P.maxStamina;msg='4 orbs → Stamina Vessel!'}renderHearts()}
-    toast(msg,3200);save();
+    toast(msg,3200);save();if(window.MENU)MENU.requestAutosave();
   }else toast('Trial failed — return to the shrine to try again',3000);
   updateCounts();
 }
@@ -1381,6 +1387,7 @@ mapUI.addEventListener('click',e=>{if(e.target===mapUI)toggleMap(false)});
 // ---------- save / load ----------
 const SAVE='wildlands-save-v1',FOG='wildlands-fog-v1';
 function save(withFog){
+  if(window.__noSave)return;
   try{
     localStorage.setItem(SAVE,JSON.stringify({seeds:seeds.filter(s=>s.got).map(s=>s.i),shrines:shrines.filter(s=>s.done).map(s=>s.i),
       found:shrines.filter(s=>s.discovered).map(s=>s.i),towers:towers.filter(t=>t.active).map(t=>t.i),orbs,rewards,
@@ -1445,7 +1452,7 @@ updaters.push(dt=>{
   for(const t of towers){
     if(Math.hypot(p.x-t.x,p.z-t.z)<t.pr&&p.y>=t.top-0.3){
       if(!t.active){promptText='[E] Activate tower';action=()=>{
-        const go=()=>{setTowerActive(t);sfx('tower');toast('Tower activated — map data revealed!',3000);save()};
+        const go=()=>{setTowerActive(t);sfx('tower');toast('Tower activated — map data revealed!',3000);save();if(window.MENU)MENU.requestAutosave()};
         if(HERO.ready){P.freezeT=HERO.actions.powerUp?2.3:2.4;P.vel.set(0,0,0);heroOnce(HERO.actions.powerUp?'powerUp':'lever',HERO.actions.powerUp?1.0:2.4,{at:0.55,fn:go})}else go();}}
       else promptText='Tower active · glide off to explore!';
     }
@@ -2017,7 +2024,7 @@ function loadMonsterType(key){
 }
 for(const k in MONSTER_TYPES)loadMonsterType(k);
 const MUT=MONSTER_TYPES.mutant,ZOM=MONSTER_TYPES.zombie,BOSS=MONSTER_TYPES.warrok;
-if(window.__dbg){window.__dbg.MUT=MUT;window.__dbg.ZOM=ZOM;window.__dbg.BOSS=BOSS;window.__dbg.damageMonster=(...a)=>damageMonster(...a);window.__dbg.MONSTERS=MONSTERS}
+if(window.__dbg){window.__dbg.MUT=MUT;window.__dbg.ZOM=ZOM;window.__dbg.BOSS=BOSS;window.__dbg.hurt=(...a)=>hurt(...a);window.__dbg.damageMonster=(...a)=>damageMonster(...a);window.__dbg.MONSTERS=MONSTERS}
 SFX.growl=()=>{tone(90,0.6,'sawtooth',0.07);tone(70,0.8,'sawtooth',0.06,0.1);tone(130,0.4,'square',0.03,0.05)};
 SFX.zgroan=()=>{tone(160,0.9,'sawtooth',0.05);tone(150,1.1,'triangle',0.05,0.15);tone(240,0.5,'sawtooth',0.03,0.4)};
 SFX.block=()=>{tone(950,0.08,'square',0.07);tone(1500,0.14,'triangle',0.06,0.02)};
@@ -2057,6 +2064,7 @@ function damageMonster(mu,dmg,kb,stun,fromX,fromZ){
     mu.dead=true;mu.t=0;mu.respawn=clock+(T.respawnT||35);sfx('mdie');
     toast(T.boss?'★ '+T.name+' defeated! ★':T.name+' defeated!',T.boss?3200:1800);
     if(typeof ITEMS!=='undefined')ITEMS.dropLoot(T.file,g.position);
+    if(T.boss&&window.MENU)MENU.requestAutosave();
     // ragdoll: the killing blow throws the body
     const heavy=T.boss?0.5:1,h=(kb*1.6+2)*heavy,imp=new V3(-dx/d*h,(2.5+kb*0.3)*(T.boss?0.7:1),-dz/d*h);
     mu.mixer.update(0);mu.rag=RAGDOLL.make(mu.model,imp,(Math.random()-0.5)*4);
@@ -2706,22 +2714,45 @@ window.MENU=(()=>{
     let g=null,f=null,inv=null;try{g=localStorage.getItem(SAVE);f=localStorage.getItem(FOG);inv=localStorage.getItem(INVKEY)}catch(e){}
     return{g,f,inv};
   }
-  async function saveSlot(n){
+  async function saveSlot(n,quiet){
     const thumb=await grabThumb(),d=current();
     const meta={when:Date.now(),play:playTime,hearts:P.hearts,max:P.maxHearts,orbs,seeds:seeds.filter(s=>s.got).length,gold:ITEMS.S.gold,thumb};
-    try{localStorage.setItem(SLOT+n,JSON.stringify({meta,data:d}));localStorage.setItem(TIMEKEY,String(playTime));toast('Game saved to slot '+n,1600);sfx('orb')}
+    try{localStorage.setItem(SLOT+n,JSON.stringify({meta,data:d}));localStorage.setItem(TIMEKEY,String(playTime));
+      if(quiet)autoNote();else{toast('Game saved to slot '+n,1600);sfx('orb')}}
     catch(e){toast('Could not save: browser storage is full or blocked',2600)}
     render();
   }
   function readSlot(n){try{return JSON.parse(localStorage.getItem(SLOT+n)||'null')}catch(e){return null}}
-  function loadSlot(n){
+  function loadSlot(n,revive){
     const s=readSlot(n);if(!s)return;
+    if(revive)try{const g=JSON.parse(s.data.g);g.hearts=g.maxHearts||3;s.data.g=JSON.stringify(g)}catch(e){}
+    window.__noSave=true;
     try{
       const put=(k,v)=>v===null||v===undefined?localStorage.removeItem(k):localStorage.setItem(k,v);
       put(SAVE,s.data.g);put(FOG,s.data.f);put(INVKEY,s.data.inv);localStorage.setItem(TIMEKEY,String(s.meta.play||0));
       sessionStorage.setItem('wildlands-autostart','1');
     }catch(e){toast('Could not load that save',2000);return}
     location.reload();
+  }
+  function latest(){let best=null,bn=null;for(const n of [1,2,3,'auto']){const s=readSlot(n);if(s&&(!best||s.meta.when>best.meta.when)){best=s;bn=n}}return bn}
+  // ---------- autosave: every 2 min of play and after big moments, but only when it's safe ----------
+  let autoT=0,autoPending=true,autoBusy=false;
+  const autoEl=document.createElement('div');autoEl.id='autoNote';autoEl.textContent='⟳ Autosaved';document.getElementById('hud').appendChild(autoEl);
+  function autoNote(){autoEl.classList.add('on');setTimeout(()=>autoEl.classList.remove('on'),1800)}
+  function safeNow(){
+    if(!started||menuOpen||invOpen||mapOpen||P.hearts<=0||P.state!=='ground'||P.freezeT>0||P.launchT>0)return false;
+    if(typeof MONSTERS!=='undefined'&&MONSTERS.some(m=>!m.dead&&m.alerted&&Math.hypot(m.g.position.x-P.pos.x,m.g.position.z-P.pos.z)<45))return false;
+    return true;
+  }
+  updaters.push(dt=>{autoT+=dt;if((autoPending||autoT>120)&&!autoBusy&&safeNow()){autoBusy=true;autoT=0;autoPending=false;saveSlot('auto',true).then(()=>{autoBusy=false})}});
+  function requestAutosave(){autoPending=true}
+  // ---------- death: back to the newest save ----------
+  const deathEl=document.createElement('div');deathEl.id='deathScreen';deathEl.innerHTML='<h1>You fell</h1><p>Returning to your last save…</p>';document.body.appendChild(deathEl);
+  function deathReload(){
+    const n=latest();if(n===null)return false;
+    window.__noSave=true;deathEl.classList.add('on');
+    setTimeout(()=>loadSlot(n,true),1600);
+    return true;
   }
   function deleteSlot(n){try{localStorage.removeItem(SLOT+n)}catch(e){}render()}
   // autosave keeps running in the background; also stamp the play time
@@ -2732,24 +2763,24 @@ window.MENU=(()=>{
   btn.addEventListener('click',()=>toggle(true));
   let open=false,page='main',confirmKey='';
   function slotHTML(n){
-    const s=readSlot(n),k='s'+n;
-    if(!s)return '<div class="mSlot empty"><div class="mThumb"></div><div class="mInfo"><b>Slot '+n+'</b><span>Empty</span></div><div class="mActs">'+(page==='save'?'<button data-a="save" data-n="'+n+'">Save here</button>':'')+'</div></div>';
+    const s=readSlot(n),k='s'+n,label=n==='auto'?'Autosave':'Slot '+n;
+    if(!s)return '<div class="mSlot empty"><div class="mThumb"></div><div class="mInfo"><b>'+label+'</b><span>Empty</span></div><div class="mActs">'+(page==='save'?'<button data-a="save" data-n="'+n+'">Save here</button>':'')+'</div></div>';
     const m=s.meta,d=new Date(m.when);
     const acts=page==='save'?'<button data-a="save" data-n="'+n+'">'+(confirmKey==='save'+k?'Overwrite?':'Save here')+'</button>':'<button data-a="load" data-n="'+n+'">'+(confirmKey==='load'+k?'Load? Unsaved progress is lost':'Load')+'</button>';
     return '<div class="mSlot">'+(m.thumb?'<img class="mThumb" src="'+m.thumb+'" alt="">':'<div class="mThumb"></div>')+
-      '<div class="mInfo"><b>Slot '+n+'</b><span>'+d.toLocaleDateString()+' '+d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})+' · played '+fmtTime(m.play||0)+'</span>'+
+      '<div class="mInfo"><b>'+label+'</b><span>'+d.toLocaleDateString()+' '+d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})+' · played '+fmtTime(m.play||0)+'</span>'+
       '<span>♥ '+Math.ceil(m.hearts)+'/'+m.max+' · ◆ '+m.orbs+' orbs · ✦ '+m.seeds+' seeds · ◈ '+m.gold+' gold</span></div>'+
-      '<div class="mActs">'+acts+'<button class="mDel" data-a="del" data-n="'+n+'">'+(confirmKey==='del'+k?'Delete?':'✕')+'</button></div></div>';
+      '<div class="mActs">'+acts+(n==='auto'?'':'<button class="mDel" data-a="del" data-n="'+n+'">'+(confirmKey==='del'+k?'Delete?':'✕')+'</button>')+'</div></div>';
   }
   function render(){
     if(!open)return;
     let h='<div class="mPanel"><h1>Wildlands</h1>';
     if(page==='main'){
       h+='<nav class="mMain">'+[['resume','Resume'],['save','Save game'],['load','Load game'],['settings','Settings'],['controls','Controls'],['quit','Quit to title']].map(([a,t])=>'<button data-a="'+a+'">'+(a==='quit'&&confirmKey==='quit'?'Quit? Unsaved progress since the last save or autosave is lost':t)+'</button>').join('')+'</nav>'+
-        '<p class="mNote">Your game also autosaves every few seconds in this browser. Played '+fmtTime(playTime)+'.</p>';
+        '<p class="mNote">The game autosaves every couple of minutes when you\'re out of danger. Played '+fmtTime(playTime)+'.</p>';
     }else if(page==='save'||page==='load'){
-      h+='<h2>'+(page==='save'?'Save game':'Load game')+'</h2><div class="mSlots">'+[1,2,3].map(slotHTML).join('')+'</div>';
-      if(page==='load')h+='<p class="mNote">Loading reloads the island from that save.</p>';
+      h+='<h2>'+(page==='save'?'Save game':'Load game')+'</h2><div class="mSlots">'+(page==='load'?['auto',1,2,3]:[1,2,3]).map(slotHTML).join('')+'</div>';
+      if(page==='load')h+='<p class="mNote">Loading reloads the island from that save. If you fall, you return to your newest save.</p>';
       h+='<button class="mBack" data-a="back">Back</button>';
     }else if(page==='settings'){
       h+='<h2>Settings</h2><div class="mSet">'+
@@ -2766,7 +2797,7 @@ window.MENU=(()=>{
     const vo=ui.querySelector('#mVol');if(vo)vo.oninput=()=>{set.vol=+vo.value;vo.nextElementSibling.textContent=Math.round(set.vol*100)+'%';applyVolume();saveSettings()};
   }
   ui.addEventListener('click',e=>{
-    const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,n=+b.dataset.n,k=a+'s'+n;
+    const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,n=b.dataset.n==='auto'?'auto':+b.dataset.n,k=a+'s'+n;
     if(a==='resume'){toggle(false);try{const r=canvas.requestPointerLock&&canvas.requestPointerLock();if(r&&r.catch)r.catch(()=>{})}catch(e){}}
     else if(a==='save'&&page!=='save'){page='save';confirmKey=''}
     else if(a==='load'&&page!=='load'){page='load';confirmKey=''}
@@ -2794,7 +2825,7 @@ window.MENU=(()=>{
   document.addEventListener('pointerlockchange',()=>{if(!document.pointerLockElement&&started&&!open&&!invOpen&&!mapOpen&&wasLocked)setTimeout(()=>{if(!document.pointerLockElement&&!invOpen&&!mapOpen)toggle(true)},50);wasLocked=!!document.pointerLockElement});
   let wasLocked=false;
   function applyVolume(){if(masterGain)masterGain.gain.value=set.vol}
-  return{set,afterRender,toggle,applyVolume,isOpen:()=>open};
+  return{set,afterRender,toggle,applyVolume,isOpen:()=>open,requestAutosave,deathReload};
 })();
 
 // ---------- start ----------
