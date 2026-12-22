@@ -2728,7 +2728,7 @@ const ITEMS=(()=>{
   function frame(dt){if(!open||!pv)return;spin+=dt;pv.holder.rotation.y=-0.5+spin*0.7;pv.r.setSize(360,360,false);pv.r.render(pv.sc,pv.cam)}
   applyEquip();
   function snapshot(id,size){const p=stage(id);p.holder.rotation.y=0.1;p.r.setSize(size,size,false);p.r.render(p.sc,p.cam);const u=p.cv.toDataURL('image/jpeg',0.88);p.r.setSize(360,360,false);return u}
-  return{D,S,mods,dropLoot,applyEquip,give,toggle,frame,pickups,chests,findBuiltIns,snapshot,isOpen:()=>open};
+  return{D,S,mods,dropLoot,applyEquip,give,toggle,frame,pickups,chests,findBuiltIns,builtIn,snapshot,isOpen:()=>open};
 })();
 
 if(window.__dbg)window.__dbg.ITEMS=ITEMS;
@@ -3271,12 +3271,147 @@ const VILLAGE=(()=>{
       npcPlay('walk');
     }
   }
+  // =================================================================
+  // VILLAGERS (walk the square) and the SPARRING KNIGHTS (training yard)
+  // =================================================================
+  function loadModel(file,cb){new THREE.GLTFLoader().load('models/'+file+'.glb',cb,undefined,()=>new THREE.GLTFLoader().load('models/'+file+'.json',cb,undefined,e=>console.warn(file+' not loaded',e)))}
+  function prepModel(gl,height,tint){
+    const m=gl.scene;m.scale.set(1,1,1);m.updateMatrixWorld(true);const b=new THREE.Box3().setFromObject(m);m.scale.setScalar(height/Math.max(0.01,b.max.y-b.min.y));
+    m.traverse(o=>{if(o.isMesh){o.castShadow=true;o.frustumCulled=false;o.material=Array.isArray(o.material)?o.material.map(x=>x.clone()):o.material.clone();
+      [].concat(o.material).forEach(mt=>{if(mt.roughness!==undefined){mt.roughness=0.75;mt.metalness=0}if(mt.color)mt.color.setScalar(mt.map?1.25:1).multiply(new THREE.Color(tint||0xffffff));if(mt.emissive)mt.emissive.setHex(0x0b0f16)})}});
+    return m;
+  }
+  function actorFrom(gl,height,tint){
+    const model=prepModel(gl,height,tint),grp=new THREE.Group();grp.add(model);g.add(grp);
+    const mixer=new THREE.AnimationMixer(model),acts={};for(const c of gl.animations)acts[c.name]=mixer.clipAction(c);
+    const A={g:grp,model,mixer,acts,cur:null,curName:''};
+    A.play=(k,ts,fade,once)=>{const a=acts[k];if(!a)return;if(A.curName===k&&!once){a.timeScale=ts||1;return}
+      a.reset();a.enabled=true;a.setEffectiveWeight(1);a.timeScale=ts||1;a.setLoop(once?THREE.LoopOnce:THREE.LoopRepeat);a.clampWhenFinished=!!once;a.play();
+      if(A.cur&&A.cur!==a)a.crossFadeFrom(A.cur,fade||0.3,false);A.cur=a;A.curName=k};
+    A.face=(yaw,dt,rate)=>{let df=yaw-grp.rotation.y;df=Math.atan2(Math.sin(df),Math.cos(df));grp.rotation.y+=df*Math.min(1,dt*(rate||5))};
+    return A;
+  }
+  // ---- walking route: a ring of stops around the square (never cuts through the statue or houses) ----
+  const RING=[];for(let i=0;i<10;i++){const a=i/10*TAU+0.15,r=12.5+((i*7)%3)*0.6;RING.push([C.x+Math.cos(a)*r,C.z+Math.sin(a)*r])}
+  const VILLAGERS=[
+    {file:'ch39',name:'Elder Tobin',h:1.72,start:0,speed:0.95,
+      greet:['Ah, the traveler. Sit a while, if your knees are younger than mine.','Mm? Oh, it\'s you. The statue hums louder when you\'re near, you know.','The wind smells of rain. Or Warrok. Hard to tell at my age.'],
+      topics:[['The island',['This island was here long before Hearthmoor. The shrines were built by people who could sing stone into shape. We only farm on top of their dreams.','The towers? Watchposts of the old builders. Climb one and the land around it will show itself on your map.']],
+              ['The shrines',['Every shrine is a test of the mind, not the sword. Push, strike, leap, glide. The old builders loved a riddle.','Bring the Light Orbs to the Goddess. She has been waiting a very long time to be useful again.']]]},
+    {file:'ch40',name:'Vesper',h:1.8,start:4,speed:1.05,
+      greet:['You walk like someone who opens every chest they see. Good.','Shh. I\'m listening to the grass. It gossips.','Wanderer to wanderer: nothing on this island is where it seems.'],
+      topics:[['Rumours',['They say eighty seeds are hidden across the island. Some under rocks, some at the tops of cliffs. Collect them all and... well, I won\'t spoil it.','Treasure chests sleep in the wilds, and every shrine hides one more. Open them all. Hoarding is a virtue.']],
+              ['The Warroks',['The great brutes guard the far places. When one crouches, it\'s about to leap. Don\'t be where it lands.','At half their strength they roar and grow faster. Most travelers die in that second half. Don\'t be most travelers.']]]},
+    {file:'arissa',name:'Arissa',h:1.74,start:7,speed:1.15,
+      greet:['Scout\'s report: the zombies get bold after dark. Short nights, at least.','You again. Still breathing. Impressive.','If you\'re heading out, I\'d sharpen that sword first.'],
+      topics:[['Surviving out there',['Press C to sneak. Monsters see a crouching body from half as far. It\'s saved my life more times than my bow.','Mind your stamina when you climb. If the wheel runs dry, you fall. No exceptions.']],
+              ['Getting around',['Jump, then jump again in mid-air to open your glider. From a tower you can cross half the island.','Lost? Climb a tower and your map fills in. Then you can fast travel to any shrine or tower you\'ve found.']]]},
+  ];
+  for(const V of VILLAGERS){
+    loadModel(V.file,gl=>{
+      const A=actorFrom(gl,V.h);Object.assign(V,{A,ready:true,node:V.start,target:V.start,mode:'idle',t:2+Math.random()*4});
+      const [x,z]=RING[V.start];A.g.position.set(x,hAt(x,z),z);A.play('idle',1);A.mixer.update(Math.random()*5);
+    });
+  }
+  function updateVillager(V,dt){
+    if(!V.ready)return;const G=V.A.g;
+    const dx=P.pos.x-G.position.x,dz=P.pos.z-G.position.z,d=Math.hypot(dx,dz);
+    if(d<140)V.A.mixer.update(dt);
+    if(V.talking||(d<3.2&&P.state==='ground')){V.A.face(Math.atan2(dx,dz),dt,5);V.A.play('idle',1);if(V.mode==='walk'){V.mode='idle';V.t=3}return}
+    if(V.mode==='idle'){V.t-=dt;if(V.t<=0){V.target=(V.node+(Math.random()<0.5?1:RING.length-1))%RING.length;V.mode='walk'}return}
+    const [tx,tz]=RING[V.target],ex=tx-G.position.x,ez=tz-G.position.z,ed=Math.hypot(ex,ez);
+    // don't walk into each other
+    for(const O of VILLAGERS)if(O!==V&&O.ready){const ox=O.A.g.position.x-G.position.x,oz=O.A.g.position.z-G.position.z,od=Math.hypot(ox,oz);if(od<1.2&&(ox*ex+oz*ez)>0){V.mode='idle';V.t=1.5;return}}
+    if(ed<0.2){V.node=V.target;V.mode='idle';V.t=3+Math.random()*7;V.A.play('idle',1);return}
+    V.A.face(Math.atan2(ex,ez),dt,5);
+    const sp=V.speed;G.position.x+=ex/ed*sp*dt;G.position.z+=ez/ed*sp*dt;G.position.y=hAt(G.position.x,G.position.z);
+    V.A.play('walk',sp/1.45);
+  }
+  function talkVillager(V){
+    V.talking=true;
+    const nodes=[{text:V.greet[Math.floor(Math.random()*V.greet.length)],opts:V.topics.map((t,i)=>({label:t[0],fn:()=>1+i})).concat([{label:'Goodbye',fn:()=>null}])}];
+    V.topics.forEach(t=>nodes.push({text:()=>t[1][Math.floor(Math.random()*t[1].length)],goto:0}));
+    openTalk(V.name,nodes,()=>{V.talking=false});
+  }
+  // ---- training yard with two sparring knights ----
+  const YARD={x:C.x+Math.cos(5.6)*27,z:C.z+Math.sin(5.6)*27};
+  {const n=20;for(let i=0;i<n;i++){const a=i/n*TAU;if(i===Math.round(n*0.62))continue;   // gap facing the square
+     const x=YARD.x+Math.cos(a)*6,z=YARD.z+Math.sin(a)*6,y=hAt(x,z);box(0.14,1.0,0.14,M.timber,x,y+0.5,z);
+     const a2=(i+1)/n*TAU,x2=YARD.x+Math.cos(a2)*6,z2=YARD.z+Math.sin(a2)*6;if(i+1===Math.round(n*0.62))continue;
+     const r=box(Math.hypot(x2-x,z2-z)+0.1,0.08,0.08,M.timber,(x+x2)/2,y+0.8,(z+z2)/2);r.rotation.y=-Math.atan2(z2-z,x2-x)}
+   // straw practice dummies and a weapon rack
+   for(const [a,r] of[[0.6,7.6],[2.2,7.6]]){const x=YARD.x+Math.cos(a)*r,z=YARD.z+Math.sin(a)*r,y=hAt(x,z);
+     box(0.12,1.8,0.12,M.timber,x,y+0.9,z);const b=new THREE.Mesh(new THREE.CylinderGeometry(0.28,0.32,0.9,8),M.wheat);b.position.set(x,y+1.3,z);b.castShadow=true;g.add(b);
+     const hd=new THREE.Mesh(new THREE.SphereGeometry(0.2,8,6),M.wheat);hd.position.set(x,y+1.95,z);g.add(hd);box(1.0,0.1,0.1,M.timber,x,y+1.45,z);addObs({x,z,r:0.35,top:Infinity})}
+  }
+  const KNIGHTS=[{name:'Sir Rowan',tint:0xffffff},{name:'Sir Garrick',tint:0xc9b8a6}];
+  const SPAR={ready:false,th:0,state:'circle',t:3,att:0,R:1.35,paused:false};
+  loadModel('knight',gl=>{
+    const clone=window.THREE.SkeletonUtils?THREE.SkeletonUtils.clone:null;
+    KNIGHTS.forEach((K,i)=>{const gg=i===0||!clone?gl:{scene:clone(gl.scene),animations:gl.animations};K.A=actorFrom(gg,1.82,K.tint);K.A.play('idle',1);K.A.mixer.update(i*1.3)});
+    SPAR.ready=true;
+  });
+  // give each knight the Paladin's own sword and shield, copied off the hero model
+  let propsDone=false;
+  function giveProps(){
+    if(propsDone||!SPAR.ready||!HERO.ready||typeof ITEMS==='undefined')return;
+    ITEMS.findBuiltIns();const B=ITEMS.builtIn;if(!B||!B.sword||!B.shield)return;propsDone=true;
+    for(const kind of['sword','shield']){
+      const b=B[kind],o=b.mesh,sk=o.skeleton,bi=sk.bones.indexOf(b.bone),inv=sk.boneInverses[bi];
+      const geo=o.geometry.clone();geo.deleteAttribute('skinIndex');geo.deleteAttribute('skinWeight');
+      geo.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv,o.bindMatrix));
+      const parentName=b.bone.parent&&b.bone.parent.name;const local=b.bone.matrix.clone();
+      for(const K of KNIGHTS){
+        let hand=null;K.A.model.traverse(x=>{if(x.isBone&&x.name===parentName)hand=x});if(!hand)continue;
+        const mat=[].concat(o.material).map(m=>m.clone());const prop=new THREE.Mesh(geo,mat.length>1?mat:mat[0]);prop.castShadow=true;prop.frustumCulled=false;
+        const holder=new THREE.Group();holder.matrixAutoUpdate=false;holder.matrix.copy(local);holder.add(prop);hand.add(holder);
+      }
+    }
+  }
+  const sparkMat=new THREE.SpriteMaterial({color:0xffe6a0,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false});
+  const spark=new THREE.Sprite(sparkMat);spark.scale.setScalar(0.01);g.add(spark);let sparkT=0;
+  SFX.clang=()=>{tone(1900,0.12,'square',0.035);tone(2700,0.22,'triangle',0.03,0.01);tone(820,0.18,'sawtooth',0.02)};
+  const SWINGS=[{k:'slash',hit:0.62,end:1.45},{k:'attack',hit:1.0,end:2.2},{k:'slash',hit:0.62,end:1.45}];
+  function updateSpar(dt){
+    if(!SPAR.ready)return;giveProps();
+    const [A,B]=KNIGHTS,d=Math.hypot(P.pos.x-YARD.x,P.pos.z-YARD.z);
+    if(d<160){A.A.mixer.update(dt);B.A.mixer.update(dt)}
+    const pos=(K,i)=>{const a=SPAR.th+i*Math.PI,x=YARD.x+Math.sin(a)*SPAR.R,z=YARD.z+Math.cos(a)*SPAR.R;K.A.g.position.set(x,hAt(x,z),z)};
+    const faceEach=(rate)=>{for(let i=0;i<2;i++){const K=KNIGHTS[i],O=KNIGHTS[1-i];K.A.face(Math.atan2(O.A.g.position.x-K.A.g.position.x,O.A.g.position.z-K.A.g.position.z),dt,rate||8)}};
+    // pause while you talk to them or stand right next to them
+    const near=KNIGHTS.find(K=>K.talking||Math.hypot(P.pos.x-K.A.g.position.x,P.pos.z-K.A.g.position.z)<2.4);
+    if(near&&SPAR.state!=='attack'){for(const K of KNIGHTS){if(K===near)K.A.face(Math.atan2(P.pos.x-K.A.g.position.x,P.pos.z-K.A.g.position.z),dt,5);K.A.play('idle',1)}SPAR.state='circle';SPAR.t=2;return}
+    if(SPAR.state==='circle'){
+      SPAR.t-=dt;SPAR.th+=dt*1.15/SPAR.R;pos(A,0);pos(B,1);faceEach();A.A.play('strafe',1);B.A.play('strafe',1);
+      if(SPAR.t<=0){SPAR.state='attack';SPAR.t=0;SPAR.sw=SWINGS[Math.floor(Math.random()*SWINGS.length)];SPAR.hitDone=false;SPAR.blocked=Math.random()<0.72;
+        const att=KNIGHTS[SPAR.att];att.A.play(SPAR.sw.k,1,0.15,true);KNIGHTS[1-SPAR.att].A.play('idle',1,0.2)}
+    }else if(SPAR.state==='attack'){
+      SPAR.t+=dt;faceEach(10);const def=KNIGHTS[1-SPAR.att],sw=SPAR.sw;
+      if(SPAR.blocked&&SPAR.t>sw.hit-0.28&&def.A.curName!=='block')def.A.play('block',1,0.1,true);
+      if(!SPAR.hitDone&&SPAR.t>=sw.hit){SPAR.hitDone=true;
+        const a=KNIGHTS[SPAR.att].A.g.position,b=def.A.g.position;spark.position.set((a.x+b.x)/2,(a.y+b.y)/2+1.25,(a.z+b.z)/2);
+        if(SPAR.blocked){sparkT=0.18;if(d<40)sfx('clang')}
+        else{def.A.play('impact',1,0.08,true);if(d<40)sfx('hit')}}
+      if(SPAR.t>=sw.end){SPAR.state='circle';SPAR.t=1.5+Math.random()*2.5;if(Math.random()<0.6)SPAR.att=1-SPAR.att}
+    }
+    if(sparkT>0){sparkT-=dt;const k=sparkT/0.18;spark.scale.setScalar(0.25+0.6*(1-k));sparkMat.opacity=k}else spark.scale.setScalar(0.001);
+  }
+  function talkKnight(K){
+    K.talking=true;const other=KNIGHTS.find(x=>x!==K);
+    const greet=K===KNIGHTS[0]?['Hold, Garrick! We have company.','Come to watch the finest blade in Hearthmoor? Garrick\'s here too, I suppose.','A traveler with a sword! Finally, someone new to beat.']
+                              :['Rowan talks more than he fights. Ask me anything instead.','You have a soldier\'s stance. Mostly.','Mind the fence, the last spectator caught an elbow.'];
+    const tips=['Block with Q or right-click. A good block stops almost anything... except a Warrok slamming the ground. Jump clear of that.','Tap attack again mid-swing for a three-hit combo. Rhythm matters more than strength.','Attack while you\'re in the air for a jump slash. It hits twice as hard.','Kick with R. It sends smaller beasts flying, and an enemy on its back can\'t hit you.','Sneak up with C and strike first. The first blow is the only free one.'];
+    openTalk(K.name,[{text:greet[Math.floor(Math.random()*greet.length)],opts:[{label:'Any combat advice?',fn:()=>1},{label:'Who\'s winning?',fn:()=>2},{label:'Carry on',fn:()=>null}]},
+      {text:()=>tips[Math.floor(Math.random()*tips.length)],goto:0},
+      {text:()=>K===KNIGHTS[0]?'Me. Obviously. Garrick would tell you otherwise, but Garrick is wrong.':'Rowan has won three hundred bouts. I\'ve won three hundred and one. I keep count.',goto:0}],()=>{K.talking=false});
+  }
   // ---------- dialogue ----------
   const ui=document.createElement('div');ui.id='dialog';ui.innerHTML='<div class="dName"></div><div class="dText"></div><div class="dOpts"></div><div class="dMore">▼</div>';document.body.appendChild(ui);
   let conv=null,cd=0,typeT=0;
   let flags={};try{flags=JSON.parse(localStorage.getItem('wildlands-npc')||'{}')}catch(e){}
   const saveFlags=()=>{try{localStorage.setItem('wildlands-npc',JSON.stringify(flags))}catch(e){}};
-  function open(name,nodes){conv={name,nodes,i:0};show();dialogOpen=true;try{document.exitPointerLock&&document.exitPointerLock()}catch(e){}}
+  function openTalk(name,nodes,onClose){open(name,nodes,onClose)}
+  function open(name,nodes,onClose){conv={name,nodes,i:0,onClose};show();dialogOpen=true;try{document.exitPointerLock&&document.exitPointerLock()}catch(e){}}
   function show(){
     const n=conv.nodes[conv.i];ui.classList.add('on');ui.querySelector('.dName').textContent=conv.name;
     const text=typeof n.text==='function'?n.text():n.text;ui.querySelector('.dText').textContent=text;
@@ -3287,7 +3422,7 @@ const VILLAGE=(()=>{
   function pick(k){const n=conv.nodes[conv.i],o=n.opts[k];if(!o)return;sfx('block');const r=o.fn?o.fn():null;if(r==='stay')return show();
     if(typeof r==='number'){conv.i=r;show()}else close()}
   function next(){const n=conv.nodes[conv.i];if(n.opts)return;if(n.fn)n.fn();if(n.end||conv.i>=conv.nodes.length-1)return close();conv.i=n.goto!==undefined?n.goto:conv.i+1;show()}
-  function close(){conv=null;ui.classList.remove('on');dialogOpen=false;cd=0.5;NPC.talking=false;try{const r=canvas.requestPointerLock&&canvas.requestPointerLock();if(r&&r.catch)r.catch(()=>{})}catch(e){}}
+  function close(){if(conv&&conv.onClose)conv.onClose();conv=null;ui.classList.remove('on');dialogOpen=false;cd=0.5;NPC.talking=false;try{const r=canvas.requestPointerLock&&canvas.requestPointerLock();if(r&&r.catch)r.catch(()=>{})}catch(e){}}
   addEventListener('keydown',e=>{
     if(!conv)return;
     if(e.code==='KeyE'||e.code==='Enter'||e.code==='Space'){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)next()}
@@ -3341,6 +3476,8 @@ const VILLAGE=(()=>{
     cd=Math.max(0,cd-dt);
     if(conv)P.freezeT=Math.max(P.freezeT,0.1);
     updateNPC(dt);
+    for(const V of VILLAGERS)updateVillager(V,dt);
+    updateSpar(dt);
     const night=stars.material.opacity;
     for(const w of windows)w.material.emissiveIntensity=0.15+1.6*night;
     M.lamp.emissiveIntensity=0.3+2.2*night;
@@ -3351,11 +3488,13 @@ const VILLAGE=(()=>{
     if(conv||cd>0||P.inShrine)return null;
     const p=P.pos;
     if(NPC.ready&&Math.hypot(p.x-NPC.g.position.x,p.z-NPC.g.position.z)<2.6&&Math.abs(p.y-NPC.g.position.y)<2)return{text:'[E] Talk to Mira',fn:talkMira};
+    for(const V of VILLAGERS)if(V.ready&&Math.hypot(p.x-V.A.g.position.x,p.z-V.A.g.position.z)<2.6)return{text:'[E] Talk to '+V.name,fn:()=>talkVillager(V)};
+    if(SPAR.ready)for(const K of KNIGHTS)if(Math.hypot(p.x-K.A.g.position.x,p.z-K.A.g.position.z)<2.8)return{text:'[E] Talk to '+K.name,fn:()=>talkKnight(K)};
     if(Math.hypot(p.x-C.x,p.z-C.z)<5.2)return{text:'[E] Pray at the Goddess Statue',fn:pray};
     return null;
   }
   const inside=(x,z,pad)=>Math.hypot(x-C.x,z-C.z)<R+(pad||0);
-  if(window.__dbg)window.__dbg.VILLAGE={C,NPC,talkMira,pray,setOrbs:v=>{orbs=v;updateCounts()},get orbs(){return orbs},get conv(){return conv}};
+  if(window.__dbg)window.__dbg.VILLAGE={C,NPC,VILLAGERS,KNIGHTS,SPAR,YARD,talkMira,pray,setOrbs:v=>{orbs=v;updateCounts()},get orbs(){return orbs},get conv(){return conv}};
   return{prompt,inside,C,NPC,get talking(){return !!conv}};
 })();
 
