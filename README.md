@@ -77,3 +77,14 @@ Everything is in `index.html`:
 - `DAY_LEN` sets the length of a full day in seconds.
 - `WORLD` sets the island size. `N` sets the terrain resolution.
 - Shrine, tower, seed and blob counts are set in the loops in the STAGE 2 section.
+
+## Bosses: Warrok
+
+Five **Warrok** bosses roam the island. They're huge, have a big health bar, and barely flinch until their poise breaks. Watch for:
+- **Swipe and punch combos** that launch you across the field. Blocking still knocks you back and drains stamina.
+- **The leap**: from 7–20 m away, Warrok jumps at you and slams the ground with a shockwave. Unblockable at full force, so dodge it.
+- **Enrage at half health**: a roar that blasts you away, then he gets faster.
+
+Beaten bosses drop rich loot (elixirs, gems, gold, and a chance at royal gear) and return after 5 minutes.
+
+Defeated monsters **ragdoll**: the killing blow throws the body, which tumbles and settles on the terrain. Kicks (R) send them flying. There are more monsters too (22 Mutants, 30 Zombies), they respawn after 35 s, and they keep finding their way back near you.
