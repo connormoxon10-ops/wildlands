@@ -97,18 +97,22 @@ Defeated monsters **ragdoll**: the killing blow throws the body, which tumbles a
 
 ## Shrines
 
-Every shrine has a glowing **lift** on its base. Step onto it and it carries you down into a sealed puzzle dungeon:
+Every shrine is a carved-stone platform with a rune-covered pillar, rune obelisks and a floating crystal; its runes glow orange until you clear it, then blue. Each one has a glowing **lift** on its base. Step onto it and it carries you down into a sealed puzzle dungeon:
 
 1. **Entry hall** with the lift.
-2. **Two puzzle rooms.** The door at the end of each one opens when you solve it. Each shrine mixes two of these:
-   - **Weight of Stone:** walk into stone blocks to push them onto the glowing plates. If a block gets stuck, strike the orange crystal by the entrance to reset them.
-   - **Crystal Lights:** strike crystals with your sword. Each hit flips that crystal and its neighbours. Turn them all blue.
-   - **Drifting Stones:** jump across moving platforms over a chasm. Falling costs half a heart and sends you back to the room's entrance.
-   - **Swift Descent:** climb to the balcony, step on the plate, then glide across the chasm before the door shuts.
+2. **Puzzle rooms** (two in shrines 1–4, three in shrines 5–12). The door at the end of each one opens when you solve it. Every shrine has its own mix of:
+   - **Weight of Stone:** push stone blocks onto the glowing plates. If a block gets stuck, strike the orange crystal by the entrance to reset them.
+   - **Crystal Lights:** strike crystals with your sword. Each hit also flips its neighbours. Turn them all blue.
+   - **Drifting Stones:** jump across moving platforms over a chasm.
+   - **Swift Descent:** step on the balcony plate, then glide across the chasm before the door shuts.
+   - **Trial of Strength:** the door seals behind you and enemies rise from the floor (zombies, Mutants, and a Warrok in the last shrine). Defeat them all.
+   - **Whirling Blades:** low spinning blade arms sweep the hall. Jump them; a hit knocks you back.
+   - **Rising Pillars:** ride the rising and sinking pillars up to a high ledge and strike the switch.
+   - **Echoing Crystals:** crystals light up in a sequence of tones. Strike them back in the same order; hit the eye stone to hear it again.
 3. **Reward room** with a treasure chest (gear, elixirs or gems, plus gold) and the **altar**: press E to receive the Light Orb.
 4. Ride the lift behind the altar back to the surface. You can also leave anytime from the entry lift.
 
-Shrines 7–12 are harder: two blocks, five crystals, faster platforms that also rise and fall, and a shorter timer.
+Shrines 7–12 are harder: two blocks, five crystals, longer sequences, faster blades and platforms, and a shorter timer.
 
 ## Hearthmoor village
 
@@ -129,3 +133,73 @@ A full day lasts about 15 minutes: around **12 minutes of daylight** (6:00–18:
 ### Training yard
 - **Sir Rowan** and **Sir Garrick** spar in the fenced ring by the village. They circle each other and take turns attacking; blocks ring out with a clang and a burst of sparks, and sometimes a blow lands and staggers the defender. They carry the Paladin's own sword and shield.
 - Walk up and they stop to talk. Ask them for combat advice, or who's winning.
+
+## Armor
+
+Armor goes on your **head**, **body** and **legs**, and you can see it on your character. Each piece is shaped to the Paladin's body and moves with him.
+
+| Set | Head | Body | Legs | Where to find it |
+|---|---|---|---|---|
+| Leather | Leather Cap (1) | Leather Jerkin (2) | Leather Boots (1) | chests near the start |
+| Iron | Iron Helm (3) | Iron Cuirass (4) | Iron Greaves (3) | chests further out |
+| Royal | Royal Helm (5) | Royal Plate (6) | Royal Greaves (5) | shrine chests, Warrok bosses |
+
+Each armor point cuts incoming damage (a full royal set takes about half). Your total is shown at the top of the inventory. Equip pieces from **I → Armor**; trinkets (rings, gloves, amulet, feather) still use their own 3 slots.
+
+## Developer mode
+
+Press **`** (backquote) or **F2**, or go to **Esc → Settings → Developer mode**.
+- **Cheats:** infinite health, infinite stamina, one-hit kills, freeze the time of day.
+- **Give:** any item (with an amount), every item at once, +4 Light Orbs, +500 gold, a full heal, +1 heart, +1 stamina vessel.
+- **Summon:** Mutants, Zombies, Warrok bosses or Blobs in front of you (1, 3 or 5 at a time), and **kill everything nearby**.
+- **World:** time-of-day slider, teleport to the village or any shrine or tower, reveal all shrines on the map.
+
+A **DEV** badge shows while any cheat is on. Cheats reset when you reload.
+
+## Paraglider
+
+Jump, then press **Space** again in mid-air to open it.
+- **The wing:** a ram-air canopy with airfoil cells, 32 suspension lines and risers down to your hands. It unfurls when you open it and collapses when you let go.
+- **Flying it:** it keeps its momentum and builds speed gradually. It turns at a limited rate, **banks into turns** (and sinks faster in steep ones), and you swing beneath it. **Pull back (S) to brake.**
+- **Sound:** the rush of wind rises with your speed.
+
+## The bigger island & Mount Ember
+
+The island is now **four times the area** (3.2 km across), with 20 shrines, 9 towers, 24 treasure chests and over 7,000 trees.
+
+**Mount Ember**, the volcano in the south-east, is a land of ash plains, lava pools and a smoking crater lake, with falling ash and a red haze.
+- **The mountain:** ridged and gullied slopes with stepped lava-flow cliffs, and three smaller side cones with craters of their own.
+- **The Ember Trail:** a gravel path lined with edging stones, boulders and cairns. It starts at the foot of the volcano facing Hearthmoor, spirals up the mountain and passes under two natural stone arches, ending at a lookout on the crater rim.
+- **Formations:** clusters of hexagonal **basalt columns** (climb and hop across them), towering twisted **rock spires** on the ash plains, glossy **obsidian** crystal clusters by the lava pools, and **steam vents** puffing on the slopes.
+- **Heat:** without protection you **catch fire** and lose half a heart every couple of seconds. The HUD tells you whether you're protected.
+  - **The slopes and plains:** any **Flamebreaker** piece protects you.
+  - **The cone and around lava:** you need the **full Flamebreaker set**.
+  - **A Fireproof Elixir** protects you everywhere for 3 minutes.
+  - **Lava** always burns you and throws you out.
+- **Where to get gear:** **Vesper** in Hearthmoor sells it. Talk to Vesper and choose **Browse wares**:
+
+| Item | Price |
+|---|---|
+| Flamebreaker Helm (armor 2) | 150 gold |
+| Flamebreaker Armor (armor 3) | 260 gold |
+| Flamebreaker Boots (armor 2) | 150 gold |
+| Fireproof Elixir | 60 gold |
+
+  Vesper also sells elixirs and meat, and buys your materials (gems, ore, horns, claws) for their listed value.
+- **Magma Maws** (Maw J Laygo) roam only the volcano. They're big, take a beating, and **roar into a fire burst** that knocks you back and sets you alight. Back off when one rears up.
+- **Each Maw has a 45% chance to drop unique gear** (favouring pieces you don't have yet), found nowhere else:
+
+| Item | Type | Stats |
+|---|---|---|
+| Magmaforged Helm (horned) | head armor | armor 4, heat-resistant |
+| Magmaforged Plate | body armor | armor 6, heat-resistant |
+| Magmaforged Greaves | leg armor | armor 4, heat-resistant |
+| Magma Cleaver | weapon | attack 28, **sets foes on fire** |
+| Ember Fang | weapon | attack 23, stuns and sets foes on fire |
+| Obsidian Aegis | shield | guard 22 |
+
+  Burning foes take 1 damage a second for 4 seconds and glow orange; Maws are immune. Magmaforged armor counts as heat gear, so wearing the full set protects you even at the crater.
+
+**Every monster has twice the health it used to.**
+
+*Saves from the old, smaller island can't be loaded on the new one (the shrines and chests are in different places), but your inventory carries over.*
