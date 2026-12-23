@@ -189,7 +189,7 @@ canvas#game{display:block;width:100vw;height:100vh;cursor:crosshair}
   <div id="toast"></div>
   <div id="prompt"></div>
   <div id="info"><div id="clock">06:00</div><div id="counts"></div></div>
-  <div id="keys">WASD move · Shift sprint · Space jump / glide<br>C sneak · X let go · F/click attack · R kick · Q/right-click block · T bow · double-tap W roll · E interact · I inventory · M map · G grass · Esc menu</div>
+  <div id="keys">WASD move · Shift sprint · Space jump / glide<br>C sneak · X let go · F/click attack · R kick · Q/right-click block · T bow · double-tap W/A/D roll · E interact · I inventory · M map · G grass · Esc menu</div>
 </div>
 <div id="flash"></div>
 <div id="mapUI"><canvas id="bigmap" width="720" height="720"></canvas><div>Click a blue shrine or tower to fast travel · M or Esc to close</div></div>
@@ -4697,8 +4697,18 @@ const ARMS=(()=>{
       if(id){const g=new THREE.Group(),m=d.model();g.add(m);A.bowObj=g;A.string=null;m.traverse(o=>{if(o.isMesh)o.castShadow=true;if(o.userData.bowString)A.string=o});
         const n=ITEMS.arrowModel();n.visible=false;g.add(n);A.nock=n}}
     if(!id){if(A.bowMode)setBowMode(false);return}
-    const hold=A.bowMode,parent=hold?(A.lh||(A.lh=bone(/LeftHand$/))):(A.sp||(A.sp=bone(/Spine2$/)));if(!parent)return;
-    const c=hold?BOW_HAND:BOW_BACK;if(A.bowObj.parent!==parent)parent.add(A.bowObj);
+    const hold=A.bowMode;
+    if(hold){ // in hand: stand the bow upright in the world, its back to the target, gripped at the left hand
+      const lh=A.lh||(A.lh=bone(/LeftHand$/));if(!lh)return;if(A.bowObj.parent!==scene)scene.add(A.bowObj);A.bowObj.scale.setScalar(1);
+      const fwd=new V3();if(A.aimK>0.3)camera.getWorldDirection(fwd);else fwd.set(Math.sin(P.facing),0,Math.cos(P.facing));
+      if(A.aimK<=0.3&&A.phase==='idle'){fwd.y=-0.35}   // lowered at rest
+      fwd.normalize();let up=new V3(0,1,0).addScaledVector(fwd,-fwd.y).normalize();
+      const right=new V3().crossVectors(up,fwd).normalize();up.applyAxisAngle(fwd,-0.12);   // a slight cant, like a real archer
+      const x=new V3().crossVectors(up,fwd).normalize(),m=new THREE.Matrix4().makeBasis(x,up,fwd);
+      A.bowObj.quaternion.setFromRotationMatrix(m);
+      const g=new V3();lh.getWorldPosition(g);const d=ITEMS.mods.bow();A.bowObj.position.copy(g).addScaledVector(fwd,-((d&&d.bendZ)||0.15)).addScaledVector(up,0.02);
+      return}
+    const parent=A.sp||(A.sp=bone(/Spine2$/));if(!parent)return;const c=BOW_BACK;if(A.bowObj.parent!==parent)parent.add(A.bowObj);
     const ws=new V3();parent.getWorldScale(ws);A.bowObj.scale.setScalar(1/ws.x);A.bowObj.position.set(c.pos[0],c.pos[1],c.pos[2]);A.bowObj.rotation.set(c.rot[0],c.rot[1],c.rot[2]);
   }
   function setBowMode(on){
@@ -4785,13 +4795,14 @@ const ARMS=(()=>{
   }
   // ---------- roll ----------
   addEventListener('keydown',e=>{
-    if(e.repeat||!started||(e.code!=='KeyW'&&e.code!=='ArrowUp'))return;
-    const now=performance.now()/1000,dbl=now-A.lastW<0.3;A.lastW=dbl?-9:now;if(!dbl)return;
+    const DIR={KeyW:0,ArrowUp:0,KeyA:1,ArrowLeft:1,KeyD:-1,ArrowRight:-1};   // forward roll, dive left, dive right
+    if(e.repeat||!started||!(e.code in DIR))return;
+    const side=DIR[e.code],now=performance.now()/1000;A.lastTap=A.lastTap||{};const dbl=now-(A.lastTap[side]??-9)<0.3;A.lastTap={};A.lastTap[side]=dbl?-9:now;if(!dbl)return;
     if(P.cine||P.state!=='ground'||P.rollT>0||P.freezeT>0||!HERO.ready||!HERO.actions.roll)return;
     if(P.stamina<15||P.exhausted){toast('Too tired to roll',900);return}
-    P.stamina-=18;P.usedT=0;P.rollT=0.72;P.rollDir=Math.atan2(-Math.sin(cam.yaw),-Math.cos(cam.yaw));P.facing=P.rollDir;
+    P.stamina-=18;P.usedT=0;P.rollT=0.72;P.rollDir=Math.atan2(-Math.sin(cam.yaw),-Math.cos(cam.yaw))+side*Math.PI/2;P.facing=P.rollDir;
     P.attackT=0;P.hitPending=false;P.queued=false;P.jumpSlash=false;P.blocking=false;A.aiming=false;A.phase='idle';
-    heroOnce('roll',1.7);HERO.lock.dur=0.72;sfx('glide');
+    heroOnce('roll',side?1.85:1.7);HERO.lock.dur=0.72;sfx('glide');
   });
   // the roll's movement: a quick burst forward, slowing as he comes up
   function rollMove(dt,v){
@@ -4820,7 +4831,7 @@ const ARMS=(()=>{
   addEventListener('keydown',e=>{if(e.code==='KeyT'&&!e.repeat&&started&&!invOpen&&!P.cine&&!(window.MENU&&MENU.isOpen&&MENU.isOpen()))setBowMode(!A.bowMode)});
   updaters.push(dt=>{
     if(!HERO.ready||typeof ITEMS==='undefined')return;
-    if(ITEMS.S.newArms&&started){ITEMS.S.newArms=false;setTimeout(()=>toast('⚔ New gear: an Iron Claymore, a Traveler\'s Bow and 20 arrows are in your inventory. T readies the bow, double-tap W rolls.',6000),2500)}
+    if(ITEMS.S.newArms&&started){ITEMS.S.newArms=false;setTimeout(()=>toast('⚔ New gear: an Iron Claymore, a Traveler\'s Bow and 20 arrows are in your inventory. T readies the bow, double-tap W, A or D to roll or dive.',6000),2500)}
     placeBow();gearVis();
     if(P.rollT>0&&(P.state==='climb'||P.state==='swim'||P.cine))P.rollT=0;
     A.shotCD=Math.max(0,A.shotCD-dt);
