@@ -231,3 +231,23 @@ Beat him to win:
 - **+2 heart containers, +1 stamina vessel and 1000 gold.**
 
 Dev mode can teleport you to the crater rim.
+
+## Great swords, bows & rolling
+Your inventory starts with an **Iron Claymore**, a **Traveler's Bow** and **20 arrows**.
+
+- **Great swords** (Weapons tab): Iron Claymore, Knight's Greatsword and Emberbrand.
+  - They're two-handed, so equipping one stows your shield.
+  - The combo is slower but hits harder: two heavy slashes, then a spinning finisher that hits everything around you.
+  - They reach about a third farther than a normal sword, knock foes back hard, and let you block with the blade.
+- **Bows** (the new Bows tab): Traveler's Bow, Knight's Bow, Royal Bow, and the Ember Bow, whose arrows set foes on fire.
+  - **T** readies or puts away your bow. When it's put away, it hangs on your back.
+  - Hold **Q / right mouse** to aim: the camera moves over your shoulder and shows a crosshair. Press **F / click** to shoot.
+  - A drawn shot flies faster and hits harder. Arrows arc and drop with distance, and stick in walls and trees.
+  - **F / click** without aiming fires a quick shot at the nearest foe in front of you.
+  - Arrows work on monsters, blobs, dungeon foes and Lusth (he can still dodge them).
+- **Arrows:** Vesper sells 10 for 30 gold. Mutants and zombies drop some, and chests hold more.
+- **Where to find the gear:**
+  - Vesper sells the Knight's Bow, the Iron Claymore and the Knight's Greatsword.
+  - Warroks can drop the Knight's Greatsword and the Royal Bow.
+  - Magma Maws can drop the Emberbrand and the Ember Bow.
+- **Roll:** double-tap **W**. It's a quick forward roll that costs stamina, and you can't be hit while rolling: attacks, fire rings and geysers all miss.
