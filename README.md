@@ -162,3 +162,29 @@ Jump, then press **Space** again in mid-air to open it.
 - **The wing:** a ram-air canopy with airfoil cells, 32 suspension lines and risers down to your hands. It unfurls when you open it and collapses when you let go.
 - **Flying it:** it keeps its momentum and builds speed gradually. It turns at a limited rate, **banks into turns** (and sinks faster in steep ones), and you swing beneath it. **Pull back (S) to brake.**
 - **Sound:** the rush of wind rises with your speed.
+
+## The bigger island & Mount Ember
+
+The island is now **four times the area** (3.2 km across), with 20 shrines, 9 towers, 24 treasure chests and over 7,000 trees.
+
+**Mount Ember**, the volcano in the south-east, is a land of ash plains, lava pools and a smoking crater lake, with falling ash and a red haze.
+- **Heat:** without protection you **catch fire** and lose half a heart every couple of seconds. The HUD tells you whether you're protected.
+  - **The slopes and plains:** any **Flamebreaker** piece protects you.
+  - **The cone and around lava:** you need the **full Flamebreaker set**.
+  - **A Fireproof Elixir** protects you everywhere for 3 minutes.
+  - **Lava** always burns you and throws you out.
+- **Where to get gear:** **Vesper** in Hearthmoor sells it. Talk to Vesper and choose **Browse wares**:
+
+| Item | Price |
+|---|---|
+| Flamebreaker Helm (armor 2) | 150 gold |
+| Flamebreaker Armor (armor 3) | 260 gold |
+| Flamebreaker Boots (armor 2) | 150 gold |
+| Fireproof Elixir | 60 gold |
+
+  Vesper also sells elixirs and meat, and buys your materials (gems, ore, horns, claws) for their listed value.
+- **Magma Maws** (Maw J Laygo) roam only the volcano. They're big, take a beating, and **roar into a fire burst** that knocks you back and sets you alight. Back off when one rears up.
+
+**Every monster has twice the health it used to.**
+
+*Saves from the old, smaller island can't be loaded on the new one (the shrines and chests are in different places), but your inventory carries over.*
