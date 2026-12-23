@@ -39,6 +39,12 @@ canvas#game{display:block;width:100vw;height:100vh;cursor:crosshair}
 #menu .mKeys td:first-child{color:#e8c978;white-space:nowrap;width:40%}
 #bossBar{position:absolute;top:22px;left:50%;transform:translateX(-50%);width:min(560px,60vw);opacity:0;transition:opacity .4s;text-align:center;font-family:Georgia,'Times New Roman',serif}
 #bossBar.on{opacity:1}
+#xhair{position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border:2px solid rgba(255,255,255,.85);border-radius:50%;opacity:0;transition:opacity .15s;pointer-events:none;box-shadow:0 0 4px rgba(0,0,0,.6)}
+#xhair::after{content:'';position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px 0 0 -2px;background:#fff;border-radius:50%}
+#xhair.on{opacity:1}
+#arrowHud{position:absolute;left:18px;top:78px;color:#f3e6c4;font:600 14px system-ui,sans-serif;text-shadow:0 1px 3px #000;opacity:0;transition:opacity .3s;pointer-events:none}
+#arrowHud.on{opacity:1}
+#arrowHud b{color:#fff}
 #lusthBar{position:absolute;bottom:64px;left:50%;transform:translateX(-50%);width:min(720px,72vw);opacity:0;transition:opacity .5s;text-align:center;font-family:Georgia,'Times New Roman',serif;pointer-events:none}
 #lusthBar.on{opacity:1}
 #lusthBar .lbName{font-size:22px;letter-spacing:4px;margin-bottom:7px;color:#ffd0c4;text-shadow:0 0 12px #c01020,0 2px 3px #000}
@@ -183,7 +189,7 @@ canvas#game{display:block;width:100vw;height:100vh;cursor:crosshair}
   <div id="toast"></div>
   <div id="prompt"></div>
   <div id="info"><div id="clock">06:00</div><div id="counts"></div></div>
-  <div id="keys">WASD move · Shift sprint · Space jump / glide<br>C sneak · X let go · F/click attack · R kick · Q/right-click block · E interact · I inventory · M map · G grass · Esc menu</div>
+  <div id="keys">WASD move · Shift sprint · Space jump / glide<br>C sneak · X let go · F/click attack · R kick · Q/right-click block · T bow · double-tap W roll · E interact · I inventory · M map · G grass · Esc menu</div>
 </div>
 <div id="flash"></div>
 <div id="mapUI"><canvas id="bigmap" width="720" height="720"></canvas><div>Click a blue shrine or tower to fast travel · M or Esc to close</div></div>
@@ -1153,6 +1159,8 @@ document.addEventListener('mousemove',e=>{
 });
 canvas.addEventListener('wheel',e=>{cam.dist=clamp(cam.dist+e.deltaY*0.01,3.5,18);e.preventDefault()},{passive:false});
 function attack(){
+  if(P.rollT>0)return;
+  if(typeof ARMS!=='undefined'&&ARMS.bowMode){if(P.state!=='climb'&&P.state!=='swim'&&P.freezeT<=0)ARMS.pressShoot();return}
   if(P.attackT>0&&typeof HERO!=='undefined'&&HERO.ready&&P.swordOut&&P.attackT<0.35){P.queued=true;return}
   if(P.attackT>0||P.freezeT>0||P.blocking||P.state==='climb'||P.state==='swim'||P.state==='glide')return;
   if(typeof HERO!=='undefined'&&HERO.ready&&P.state==='air'&&!P.jumpSlash&&HERO.actions.jumpSlash){heroJumpSlash();return}
@@ -1241,6 +1249,7 @@ function climbUpdate(dt,wish,moving){
 }
 function hurt(halves,sx,sz){
   if(window.DEV&&DEV.god)return;
+  if(P.rollT>0.08){if(!P.dodgeFx){P.dodgeFx=true;toast('Dodged!',600);setTimeout(()=>P.dodgeFx=false,700)}return 'dodged'}
   if(P.invuln>0)return;
   if(P.blocking&&sx!==undefined){
     const dx=sx-P.pos.x,dz=sz-P.pos.z,d=Math.hypot(dx,dz)||1;
@@ -1304,7 +1313,8 @@ function updatePlayer(dt){
         let speed=(P.exhausted?3.5:(P.crouch?1.9:6.0))*(typeof ITEMS!=='undefined'?ITEMS.mods.speed():1);
         if(P.attackT>0||P.slowT>0)speed*=0.3;
         if(P.blocking)speed*=0.35;
-        if(grounded&&sprint&&moving&&can&&!P.blocking){speed=8.5*(typeof ITEMS!=='undefined'?ITEMS.mods.speed():1);drain=20}
+        if(P.aiming)speed=1.9;
+        if(grounded&&sprint&&moving&&can&&!P.blocking&&!P.aiming){speed=8.5*(typeof ITEMS!=='undefined'?ITEMS.mods.speed():1);drain=20}
         if(P.state==='glide'){
           // a real wing: it keeps its momentum, turns at a limited rate, brakes when you pull back, sinks more in steep turns
           const gs=typeof ITEMS!=='undefined'?ITEMS.mods.glideSpeed():10.5;let brake=false;
@@ -1321,12 +1331,14 @@ function updatePlayer(dt){
           v.x+=((moving?wish.x*11:0)-v.x)*sk;v.z+=((moving?wish.z*11:0)-v.z)*sk;
           v.y+=(-34-v.y)*Math.min(1,dt*0.9);if(moving)P.facing=Math.atan2(wish.x,wish.z);
           const vr=Math.hypot(p.x-VOLC.x,p.z-VOLC.z),lim=VOLC.shaft-4;if(vr>lim){p.x=VOLC.x+(p.x-VOLC.x)/vr*lim;p.z=VOLC.z+(p.z-VOLC.z)/vr*lim}
+        }else if(P.rollT>0){
+          ARMS.rollMove(dt,v);v.y-=30*dt;
         }else{
           const k=(P.jumpSlash||(P.launchT>0&&!grounded))?0:Math.min(1,dt*(grounded?12:2.2));
           const tx=moving?wish.x*speed:(grounded?0:v.x),tz=moving?wish.z*speed:(grounded?0:v.z);
           v.x+=(tx-v.x)*k;v.z+=(tz-v.z)*k;
           v.y-=30*dt;
-          if(P.blocking)P.facing=Math.atan2(-sy,-cy);
+          if(P.blocking||P.aiming)P.facing=Math.atan2(-sy,-cy);
           else if(moving&&!P.jumpSlash)P.facing=Math.atan2(wish.x,wish.z);
           if(pressed.Space&&P.freezeT<=0){
             if(grounded){v.y=10.5;P.state='air';P.airTime=0;sfx('jump')}
@@ -1388,13 +1400,14 @@ const camT=new V3(),camP=new V3();
 function updateCamera(dt){
   if(!started)cam.yaw+=dt*0.06;
   camT.copy(P.pos);camT.y+=1.6;
-  const cp=Math.cos(cam.pitch);
-  camP.set(camT.x+Math.sin(cam.yaw)*cp*cam.dist,camT.y+Math.sin(cam.pitch)*cam.dist,camT.z+Math.cos(cam.yaw)*cp*cam.dist);
+  const cp=Math.cos(cam.pitch),ak=typeof ARMS!=='undefined'?ARMS.aimK:0,cd=cam.dist+(2.6-cam.dist)*ak;
+  if(ak>0.01){camT.x+=Math.cos(cam.yaw)*0.75*ak;camT.z-=Math.sin(cam.yaw)*0.75*ak;camT.y+=0.15*ak}
+  camP.set(camT.x+Math.sin(cam.yaw)*cp*cd,camT.y+Math.sin(cam.pitch)*cd,camT.z+Math.cos(cam.yaw)*cp*cd);
   if(P.inShrine&&typeof DUNGEON!=='undefined'&&DUNGEON.active)DUNGEON.camClamp(camT,camP);
   else{const gh=terrainH(camP.x,camP.z)+0.6;if(camP.y<gh)camP.y=gh}
   if(typeof camShake!=='undefined'&&camShake>0){camShake=Math.max(0,camShake-dt);const a=camShake*0.5;camP.x+=(Math.random()-0.5)*a;camP.y+=(Math.random()-0.5)*a;camP.z+=(Math.random()-0.5)*a}
   camera.position.copy(camP);camera.lookAt(camT);
-  const targetFov=P.skydive?82:P.state==='glide'?72:(Math.hypot(P.vel.x,P.vel.z)>9?69:65);
+  const targetFov=(typeof ARMS!=='undefined'&&ARMS.aiming)?52:P.skydive?82:P.state==='glide'?72:(Math.hypot(P.vel.x,P.vel.z)>9?69:65);
   camera.fov+=(targetFov-camera.fov)*Math.min(1,dt*3);camera.updateProjectionMatrix();
   sun.position.copy(P.pos).addScaledVector(lightDir,250);sun.target.position.copy(P.pos);
 }
@@ -1892,7 +1905,7 @@ addEventListener('keydown',e=>{if(e.code==='KeyG'&&started&&!e.repeat){setGrassL
 // =====================================================================
 const HERO={ready:false,jumpT:null,prevSt:'ground',actions:{},cur:null,curName:'',lock:null,slashN:0,lastY:0};
 let HERO_SCALE=1.8/172.5;               // recomputed from the model's head-top bone when it loads
-const ONCE=['jump','land','slash1','slash2','draw','sheathe','lever','die','jumpSlash','kick','cDeath','powerUp','cast','cImpact','cSlash1','cSlash2','cSlash3'];
+const ONCE=['gsSlash1','gsSlash2','gsSlash3','gsBlock','gsJumpAtk','bowDraw','bowAim','bowRecoil','roll','jump','land','slash1','slash2','draw','sheathe','lever','die','jumpSlash','kick','cDeath','powerUp','cast','cImpact','cSlash1','cSlash2','cSlash3'];
 // Sword placement on the bones (bone-local units are cm). Tweak here if the grip looks off.
 const SWORD_HAND={pos:[-4,8,2.5],rot:[0,Math.PI/2,0]};
 const SWORD_BACK={pos:[-12,4,-16],rot:[Math.PI/2+0.25,0,0.55]};
@@ -1941,6 +1954,8 @@ function heroOnce(name,ts,mid,done,startAt){
 }
 function heroAttack(){
   if(!P.swordOut){heroDraw(heroAttack);return}
+  P.hitKB=0;P.hitWide=false;
+  if(typeof ARMS!=='undefined'){if(ARMS.pressShoot())return;if(ITEMS.mods.great()){ARMS.gsAttack();return}}
   if(HERO.actions.cSlash1){
     const now=performance.now()/1000;
     HERO.combo=(now-(HERO.lastAtk||0)<1.0)?((HERO.combo||0)+1)%3:0;HERO.lastAtk=now;
@@ -2012,12 +2027,12 @@ function heroAnim(dt){
   if(P.landV>15&&P.state==='ground'&&!HERO.lock){P.slowT=0.45;heroOnce('land',1.9)}
   P.landV=0;
   // shield block (hold Q or right mouse)
-  const wantBlock=(keys.KeyQ||mouseRight)&&P.state==='ground'&&P.freezeT<=0&&HERO.actions.cBlock;
+  const wantBlock=(keys.KeyQ||mouseRight)&&P.state==='ground'&&P.freezeT<=0&&HERO.actions.cBlock&&!(typeof ARMS!=='undefined'&&ARMS.bowMode)&&!(P.rollT>0);
   if(wantBlock&&!P.swordOut&&!HERO.lock){heroDraw(null)}
   P.blocking=!!(wantBlock&&P.swordOut&&(!HERO.lock||HERO.lock.name==='cImpact'&&HERO.lock.t>0.25));
   if(P.blocking&&HERO.lock&&HERO.lock.name==='cImpact')HERO.lock=null;
   if(P.blocking)P.idleT=0;
-  if(P.queued&&P.attackT<=0&&!P.blocking){P.queued=false;if(HERO.lock&&HERO.lock.name.startsWith('cSlash'))HERO.lock=null;heroAttack()}
+  if(P.queued&&P.attackT<=0&&!P.blocking){P.queued=false;if(HERO.lock&&/^(cSlash|gsSlash)/.test(HERO.lock.name))HERO.lock=null;heroAttack()}
   if(!P.blocking)heroLegs(null);
   if(HERO.lock){
     const L=HERO.lock;L.t+=dt;
@@ -2071,6 +2086,7 @@ function heroAnim(dt){
     else{want=HERO.curName==='climbDown'?'climbDown':'climbUp';ts=keys.KeyA||keys.KeyD||keys.ArrowLeft||keys.ArrowRight?0.6:0}
   }
   else if(st==='swim'){want=hs>0.6?'swim':'tread';ts=want==='swim'?(hs>4.5?1.7:1.1):1}
+  if(typeof ARMS!=='undefined')[want,ts]=ARMS.remap(want,ts,hs);
   heroSet(want,ts);
 }
 
@@ -2420,6 +2436,7 @@ SFX.slam=()=>{tone(45,0.9,'sine',0.14);tone(70,0.5,'sawtooth',0.08);tone(30,1.2,
 SFX.launch=()=>{tone(220,0.25,'triangle',0.06);tone(120,0.4,'sawtooth',0.05,0.03)};
 // fling the player through the air (big boss hits). No air control until they land.
 function launchPlayer(fromX,fromZ,h,v){
+  if(P.rollT>0.08)return;
   const dx=P.pos.x-fromX,dz=P.pos.z-fromZ,d=Math.hypot(dx,dz)||1;
   if(P.state==='climb'){P.climb=null;P.grabCD=1}
   if(P.state==='swim')return;
@@ -2575,7 +2592,7 @@ updaters.push(dt=>{
     if(nd<body&&Math.abs(dy)<2){nx=p.x-(p.x-nx)/(nd||1)*body;nz=p.z-(p.z-nz)/(nd||1)*body}
     {const e=0.45;g.position.set(nx,Math.min(terrainH(nx,nz),terrainH(nx+e,nz),terrainH(nx-e,nz),terrainH(nx,nz+e),terrainH(nx,nz-e))+0.02,nz)}
     // player's sword
-    if(P.hitNow&&d<(T.boss?4.6:3.3)&&Math.abs(dy)<2.5&&(-dx*fx-dz*fz)/(d||1)>0.15){lifesteal();damageMonster(mu,(P.hitDmg||1)*ITEMS.mods.dmg(),P.kick?20:8,P.kick?1.1:(ITEMS.mods.stun()?1.0:0.5),p.x,p.z);if(!P.kick&&ITEMS.mods.burn()&&!T.volcano&&!mu.dead){mu.burnT=4;mu.burnAcc=0}}
+    if(P.hitNow&&d<(T.boss?4.6:3.3)*(P.kick?1:ITEMS.mods.reach())&&Math.abs(dy)<2.5&&(P.hitWide||(-dx*fx-dz*fz)/(d||1)>0.15)){lifesteal();damageMonster(mu,(P.hitDmg||1)*ITEMS.mods.dmg(),P.kick?20:(P.hitKB||8),P.kick?1.1:(ITEMS.mods.stun()?1.0:0.5),p.x,p.z);if(!P.kick&&ITEMS.mods.burn()&&!T.volcano&&!mu.dead){mu.burnT=4;mu.burnAcc=0}}
     if(mu.bar.visible)mu.bar.quaternion.copy(camera.quaternion).premultiply(_barQ.setFromEuler(_barE.set(0,-g.rotation.y,0)));
   }
 });
@@ -2912,21 +2929,53 @@ const ITEMS=(()=>{
   const eclipseBlade=std(0x14060a,0.6,0.25,{emissive:0xc0102a,emissiveIntensity:1.5,flatShading:true}),eclipseGold=std(0x2a0c10,0.9,0.3,{emissive:0x400008,emissiveIntensity:0.6});
   def('eclipse_blade',{name:'Eclipse Blade',tab:'weapons',atk:42,burn:true,lifesteal:0.25,desc:'The Vampire Lord\'s greatsword. Its edge drinks the life of whatever it cuts.',effect:'Sets foes on fire · each hit heals ¼ heart',
     model:()=>swordModel({len:1.18,w:0.058,t:0.013,guardY:0.1,gw:0.22,gr:0.014,gripLen:0.22,guardMat:eclipseGold,curvedGuard:true,bladeMat:eclipseBlade,gemPommel:0xff1030})});
+  // ---------- great swords (two-handed) and bows ----------
+  const GS=(o)=>()=>swordModel(Object.assign({len:1.34,w:0.046,t:0.009,guardY:0.11,gw:0.2,gr:0.013,gripLen:0.3,fuller:true},o));
+  def('iron_claymore',{name:'Iron Claymore',tab:'weapons',great:true,atk:24,guard:8,desc:'A brutal two-handed iron blade as tall as a man. Slow, but every swing lands like a falling tree.',effect:'Two-handed · wide reach · heavy knockback',model:GS({guardMat:M.iron})});
+  def('knight_greatsword',{name:"Knight's Greatsword",tab:'weapons',great:true,atk:32,guard:10,desc:'The great blade of the old royal guard. A spinning finisher clears everything around you.',effect:'Two-handed · wide reach · heavy knockback',model:GS({len:1.42,guardMat:M.silver,curvedGuard:true,gemPommel:0x1f55ff})});
+  const emberSteel=std(0x2a0c04,0.25,0.35,{emissive:0xff5a10,emissiveIntensity:1.1,flatShading:true});
+  def('emberbrand',{name:'Emberbrand',tab:'weapons',great:true,atk:40,guard:10,burn:true,desc:'A slab of Maw-forged obsidian with a molten core. It roars when it swings.',effect:'Two-handed · sets foes on fire',model:GS({len:1.4,w:0.055,bladeMat:emberSteel,guardMat:obsid,curvedGuard:true,gemPommel:0xff5a10})});
+  function bowModel(o){const g=new THREE.Group(),H=o.h||0.62,B=o.bend||0.14;
+    // limbs: a recurve curve in the y/z plane, belly toward +z (toward the target), string on the -z side
+    const pts=[];for(let i=0;i<=16;i++){const u=i/16*2-1,y=u*H,z=B*(1-u*u)-(o.recurve||0.03)*Math.pow(Math.abs(u),6)*6;pts.push(new V3(0,y,z))}
+    const limb=new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),40,o.th||0.012,8);g.add(mesh(limb,o.mat||M.wood));
+    g.add(mesh(new THREE.CylinderGeometry(0.019,0.019,0.13,10),o.grip||M.leatherDark,[0,0,B]));
+    for(const sy of[-1,1])g.add(mesh(new THREE.SphereGeometry(0.014,8,6),o.tip||M.iron,[0,sy*H,pts[sy<0?0:16].z]));
+    if(o.gem)g.add(mesh(gemGeo(),gemMat(o.gem),[0,0,B+0.02],[Math.PI/2,0,0],0.35));
+    // the string is updated live while drawing (see ARMS); here at rest
+    const tipZ=pts[0].z,sg=new THREE.BufferGeometry().setFromPoints([new V3(0,-H,tipZ),new V3(0,0,tipZ),new V3(0,H,tipZ)]);
+    const str=new THREE.Line(sg,new THREE.LineBasicMaterial({color:0xe8e0cc}));str.userData.bowString={H,tipZ};g.add(str);
+    return g}
+  def('travelers_bow',{name:"Traveler's Bow",tab:'bows',bow:true,power:9,desc:'A simple wooden bow. Reliable, light and easy to draw.',model:()=>bowModel({})});
+  def('knight_bow',{name:"Knight's Bow",tab:'bows',bow:true,power:15,desc:'Laminated horn and steel-capped limbs. Hits hard at range.',model:()=>bowModel({h:0.68,bend:0.16,mat:M.darkWood,tip:M.steel,grip:M.leather})});
+  def('royal_bow',{name:'Royal Bow',tab:'bows',bow:true,power:22,desc:'Gilded limbs set with a sapphire. Arrows fly straight and true.',model:()=>bowModel({h:0.7,bend:0.17,mat:M.silver,tip:M.gold,gem:0x1f55ff})});
+  def('ember_bow',{name:'Ember Bow',tab:'bows',bow:true,power:18,fire:true,desc:'Obsidian limbs with a smouldering seam. Every arrow leaves it burning.',effect:'Fire arrows: set foes alight',model:()=>bowModel({h:0.66,bend:0.15,mat:obsid,tip:emberSteel,gem:0xff5a10,th:0.014})});
+  function arrowModel(){const g=new THREE.Group();
+    g.add(mesh(new THREE.CylinderGeometry(0.005,0.005,0.74,6).rotateX(Math.PI/2),M.wood,[0,0,0]));
+    g.add(mesh(new THREE.ConeGeometry(0.014,0.05,6).rotateX(Math.PI/2),M.steel,[0,0,0.39]));
+    for(let i=0;i<3;i++){const f=mesh(new THREE.BoxGeometry(0.001,0.026,0.09),M.leather,[0,0,-0.32]);f.geometry.translate(0,0.016,0);f.rotation.z=i/3*TAU;g.add(f)}
+    return g}
+  def('arrow',{name:'Arrows',tab:'bows',ammo:true,value:2,desc:'Straight ash shafts with steel heads and fletching.',effect:'Ammunition for any bow',model:()=>{const g=new THREE.Group();for(let i=0;i<5;i++){const a=arrowModel();a.rotation.x=-Math.PI/2;a.position.set((i-2)*0.018,0.37,0);g.add(a)}return g}});
   def('fireproof_elixir',{name:'Fireproof Elixir',tab:'food',desc:'Bitter and smoky. Your skin feels cool as river stone.',effect:'Immune to volcanic heat for 3 minutes',use:()=>buff('fireproof',180),model:()=>mPotion(0xff6a1a,'#c0400e')});
-  const TABS=[['weapons','Weapons'],['shields','Shields'],['armor','Armor'],['materials','Materials'],['food','Food']];
+  const TABS=[['weapons','Weapons'],['shields','Shields'],['bows','Bows'],['armor','Armor'],['materials','Materials'],['food','Food']];
   // ---------- inventory state ----------
   const S={items:{paladin_sword:1,paladin_shield:1},eq:{weapon:'paladin_sword',shield:'paladin_shield',trinkets:[]},gold:0,chests:[],taken:[],buffs:{}};
   const KEY='wildlands-inv-v1';
   function saveInv(){try{localStorage.setItem(KEY,JSON.stringify({wv:WORLD_VER,items:S.items,eq:S.eq,gold:S.gold,chests:S.chests,taken:S.taken}))}catch(e){}}
   function loadInv(){try{const d=JSON.parse(localStorage.getItem(KEY)||'null');if(d){Object.assign(S.items,d.items||{});if(d.eq)S.eq=d.eq;S.gold=d.gold||0;const same=d.wv===WORLD_VER;S.chests=same?d.chests||[]:[];S.taken=same?d.taken||[]:[]}}catch(e){}}
   loadInv();
+  try{if(!localStorage.getItem('wildlands-arms-gift')){S.items.travelers_bow=(S.items.travelers_bow||0)+1;S.items.iron_claymore=(S.items.iron_claymore||0)+1;S.items.arrow=(S.items.arrow||0)+20;if(!S.eq.bow)S.eq.bow='travelers_bow';localStorage.setItem('wildlands-arms-gift','1');S.newArms=true}}catch(e){}
   const has=t=>S.eq.trinkets.includes(t);
   const mods={
     dmg:()=>((D[S.eq.weapon]||D.paladin_sword).atk||10)/10,
     stun:()=>!!(D[S.eq.weapon]||{}).stun,
     burn:()=>!!(D[S.eq.weapon]||{}).burn,
     lifesteal:()=>(D[S.eq.weapon]||{}).lifesteal||0,
-    blockCost:()=>Math.round(144/((D[S.eq.shield]||D.paladin_shield).guard||12)),
+    blockCost:()=>Math.round(144/((D[S.eq.weapon]||{}).great?D[S.eq.weapon].guard||8:(D[S.eq.shield]||D.paladin_shield).guard||12)),
+    great:()=>!!(D[S.eq.weapon]||{}).great,
+    reach:()=>(D[S.eq.weapon]||{}).great?1.32:1,
+    bow:()=>S.eq.bow&&D[S.eq.bow]&&S.items[S.eq.bow]?D[S.eq.bow]:null,
+    arrows:()=>S.items.arrow||0,
     armor:()=>(has('ring_fort')?0.75:1)/(1+0.07*armorTotal()),
     speed:()=>(has('amulet_swift')?1.12:1)*(S.buffs.swift>0?1.25:1),
     climb:()=>has('climb_gloves')?0.65:1,
@@ -2965,12 +3014,13 @@ const ITEMS=(()=>{
     HERO.model.traverse(o=>{if(!o.isSkinnedMesh||!o.skeleton)return;const si=o.geometry.attributes.skinIndex,sw=o.geometry.attributes.skinWeight,cnt={};
       for(let i=0;i<si.count;i+=7){const b=o.skeleton.bones[si.getX(i)];if(b&&sw.getX(i)>0.5)cnt[b.name]=(cnt[b.name]||0)+1}
       const top=Object.entries(cnt).sort((a,b)=>b[1]-a[1])[0];if(!top)return;
-      if(/Sword_joint/.test(top[0]))builtIn.sword={mesh:o,bone:o.skeleton.bones.find(b=>b.name===top[0])};
-      if(/Shield_joint/.test(top[0]))builtIn.shield={mesh:o,bone:o.skeleton.bones.find(b=>b.name===top[0])};
+      if(/Sword_joint/.test(top[0])&&!builtIn.sword)builtIn.sword={mesh:o,bone:o.skeleton.bones.find(b=>b.name===top[0])};
+      if(/Shield_joint/.test(top[0])&&!builtIn.shield)builtIn.shield={mesh:o,bone:o.skeleton.bones.find(b=>b.name===top[0])};
     });
     // work out how the built-in props sit on their joints, so new gear can take the same grip
     for(const k of['sword','shield']){const b=builtIn[k];if(!b)continue;
-      const o=b.mesh,sk=o.skeleton,bi=sk.bones.indexOf(b.bone),inv=sk.boneInverses[bi],pos=o.geometry.attributes.position,pt=new V3();
+      let o=b.mesh,sk=o.skeleton,bi=sk.bones.indexOf(b.bone);if(bi<0){const jn=k==='sword'?/Sword_joint/:/Shield_joint/;bi=sk.bones.findIndex(x=>jn.test(x.name))}if(bi<0&&b.meshRaw){o=b.meshRaw;sk=o.skeleton;bi=sk.bones.indexOf(b.bone)}
+      const inv=sk.boneInverses[bi],pos=o.geometry.attributes.position,pt=new V3();
       const box=new THREE.Box3();for(let i=0;i<pos.count;i++){pt.fromBufferAttribute(pos,i).applyMatrix4(o.bindMatrix).applyMatrix4(inv);box.expandByPoint(pt)}
       const sz=box.getSize(new V3()),c=box.getCenter(new V3()),ax=[0,1,2].sort((a,b2)=>sz.getComponent(b2)-sz.getComponent(a));
       b.box=box;b.center=c;b.axes=ax;b.size=sz;}
@@ -3100,21 +3150,21 @@ const ITEMS=(()=>{
       sites.push({x,z,d:Math.hypot(x-SPAWN.x,z-SPAWN.z)});
     }
     sites.sort((a,b)=>a.d-b.d);
-    const loot=[['leather_cap'],['iron_longsword'],['leather_jerkin'],['kite_shield'],['leather_boots'],['health_elixir',2],['iron_helm'],['war_axe'],['iron_cuirass'],['climb_gloves'],['iron_greaves'],['knights_mace'],['glider_charm'],['ring_vigor'],['royal_shield'],['royal_claymore'],['stamina_elixir',2],['amulet_swift'],['ruby',3],['swift_elixir',2],['crystal_blade'],['ring_fort'],['health_elixir',3],['gold_ore',3]];
+    const loot=[['arrow',12],['leather_cap'],['knight_bow'],['iron_longsword'],['arrow',15],['leather_jerkin'],['kite_shield'],['leather_boots'],['health_elixir',2],['iron_helm'],['war_axe'],['iron_cuirass'],['climb_gloves'],['iron_greaves'],['knights_mace'],['glider_charm'],['ring_vigor'],['royal_shield'],['royal_claymore'],['stamina_elixir',2],['amulet_swift'],['ruby',3],['swift_elixir',2],['crystal_blade'],['ring_fort'],['health_elixir',3],['gold_ore',3]];
     sites.forEach((s,i)=>{const c=makeChest(s.x,s.z,r3()*TAU);c.i=i;c.loot=loot[i%loot.length];c.gold=20+Math.round(r3()*40)+i*8;chests.push(c);
       if(S.chests.includes(i)){c.open=true;c.lid.rotation.x=-1.9;c.t=99}});
   }
   // ---------- monster loot ----------
-  const LOOT={mutant:[['mutant_horn',1],['meat',0.5],['coins',0.3],['ruby',0.06],['sapphire',0.08],['amber',0.1]],
-              zombie:[['rotten_claw',1],['coins',0.4],['red_shroom',0.2]],blob:[['blob_jelly',1],['stamina_shroom',0.1]],
+  const LOOT={mutant:[['arrow',0.4],['mutant_horn',1],['meat',0.5],['coins',0.3],['ruby',0.06],['sapphire',0.08],['amber',0.1]],
+              zombie:[['arrow',0.35],['rotten_claw',1],['coins',0.4],['red_shroom',0.2]],blob:[['blob_jelly',1],['stamina_shroom',0.1]],
               maw:[['amber',0.8],['ruby',0.3],['gold_ore',0.6],['coins',1],['meat',0.5]],
-              warrok:[['health_elixir',1],['meat',1],['coins',1],['gold_ore',1],['ruby',0.7],['sapphire',0.7],['amber',0.7],['royal_claymore',0.35],['crystal_blade',0.2],['royal_shield',0.25],['royal_helm',0.2],['royal_plate',0.15],['royal_greaves',0.2]]};
-  const MAW_UNIQUE=['magma_helm','magma_plate','magma_greaves','magma_cleaver','ember_fang','obsidian_aegis'];
+              warrok:[['health_elixir',1],['meat',1],['coins',1],['gold_ore',1],['ruby',0.7],['sapphire',0.7],['amber',0.7],['royal_claymore',0.35],['crystal_blade',0.2],['knight_greatsword',0.3],['royal_bow',0.25],['arrow',1],['royal_shield',0.25],['royal_helm',0.2],['royal_plate',0.15],['royal_greaves',0.2]]};
+  const MAW_UNIQUE=['magma_helm','magma_plate','magma_greaves','magma_cleaver','ember_fang','obsidian_aegis','emberbrand','ember_bow'];
   function dropLoot(kind,pos){
     if(kind==='maw'&&Math.random()<0.45){const missing=MAW_UNIQUE.filter(id=>!S.items[id]),pool=missing.length?missing:MAW_UNIQUE,id=pool[Math.floor(Math.random()*pool.length)];
       const pk=addPickup(id,pos.x+0.8,pos.z+0.8,{drop:true,vy:5});pk.g.position.y+=1.0;pk.g.visible=true;pk.g.scale.setScalar(1.4);toast('★ The Magma Maw dropped something rare!',2600);sfx('tower')}
     for(const [id,ch] of LOOT[kind]||[])if(Math.random()<ch){const a=Math.random()*TAU,r=0.4+Math.random()*1.2;
-      const pk=addPickup(id,pos.x+Math.cos(a)*r,pos.z+Math.sin(a)*r,{drop:true,vy:4});pk.g.position.y+=0.8;pk.g.visible=true}
+      const pk=addPickup(id,pos.x+Math.cos(a)*r,pos.z+Math.sin(a)*r,{drop:true,vy:4,n:id==='arrow'?3+Math.floor(Math.random()*4):1});pk.g.position.y+=0.8;pk.g.visible=true}
   }
   // ---------- pickup / chest interaction ----------
   const feedEl=document.createElement('div');feedEl.id='feed';document.getElementById('hud').appendChild(feedEl);
@@ -3184,7 +3234,7 @@ const ITEMS=(()=>{
   const $=s=>ui.querySelector(s);
   let tab=0,sel=0,list=[];
   function itemsIn(t){return Object.keys(D).filter(id=>D[id].tab===TABS[t][0]&&S.items[id]>0)}
-  function isEq(id){return S.eq.weapon===id||S.eq.shield===id||S.eq.trinkets.includes(id)||S.eq.head===id||S.eq.body===id||S.eq.legs===id}
+  function isEq(id){return S.eq.bow===id||S.eq.weapon===id||S.eq.shield===id||S.eq.trinkets.includes(id)||S.eq.head===id||S.eq.body===id||S.eq.legs===id}
   function render(){
     $('.invTabs').innerHTML=TABS.map((t,i)=>'<button class="invTab'+(i===tab?' on':'')+'" data-t="'+i+'">'+t[1]+' <small>'+itemsIn(i).length+'</small></button>').join('');
     $('.invGold').textContent='⛨ Armor '+armorTotal()+'   ◈ '+S.gold+' gold';
@@ -3197,11 +3247,11 @@ const ITEMS=(()=>{
     const d=D[id];$('.invName').textContent=d.name;
     $('.invMeta').textContent=TABS[tab][1]+(d.value?' · worth '+d.value+' gold':'')+(isEq(id)?' · equipped':'');
     $('.invDesc').textContent=d.desc;
-    let st='';if(d.atk)st+='Attack '+d.atk+(d.stun?' · stuns':'');if(d.guard)st+='Guard '+d.guard+' · block costs '+Math.round(144/d.guard)+' stamina';if(d.def)st+='Armor '+d.def+' · '+({head:'head',body:'body',legs:'legs'})[d.slot]+' slot';if(d.effect)st+=(st?' · ':'')+d.effect;
+    let st='';if(d.atk)st+='Attack '+d.atk+(d.stun?' · stuns':'')+(d.great?' · ':'');if(d.power)st+='Power '+d.power+' · ';if(d.guard&&d.great)st+='blocks with the blade · ';else if(d.guard)st+='Guard '+d.guard+' · block costs '+Math.round(144/d.guard)+' stamina';if(d.def)st+='Armor '+d.def+' · '+({head:'head',body:'body',legs:'legs'})[d.slot]+' slot';if(d.effect)st+=(st?' · ':'')+d.effect;
     $('.invStats').textContent=st;
     const use=$('.invUse');
-    use.textContent=d.tab==='food'?'Eat / drink (Enter)':d.tab==='materials'?'—':(isEq(id)?(d.fixed?'Equipped':'Unequip (Enter)'):'Equip (Enter)');
-    use.disabled=d.tab==='materials'||(isEq(id)&&d.fixed);$('.invDrop').disabled=!!d.fixed;
+    use.textContent=d.tab==='food'?'Eat / drink (Enter)':(d.tab==='materials'||d.ammo)?'—':(isEq(id)?(d.fixed?'Equipped':'Unequip (Enter)'):'Equip (Enter)');
+    use.disabled=d.tab==='materials'||!!d.ammo||(isEq(id)&&d.fixed);$('.invDrop').disabled=!!d.fixed;
     stage(id);
   }
   function act(){
@@ -3209,13 +3259,14 @@ const ITEMS=(()=>{
     if(d.tab==='food'){d.use();S.items[id]--;if(!S.items[id])delete S.items[id];toast(d.name+': '+d.effect,1600)}
     else if(d.tab==='weapons'){S.eq.weapon=isEq(id)?'paladin_sword':id;applyEquip();sfx('swing')}
     else if(d.tab==='shields'){S.eq.shield=isEq(id)?'paladin_shield':id;applyEquip();sfx('block')}
+    else if(d.tab==='bows'){if(d.ammo)return;S.eq.bow=isEq(id)?null:id;applyEquip();sfx('swing');if(S.eq.bow)toast('Press T to ready your bow',1800)}
     else if(d.slot){S.eq[d.slot]=S.eq[d.slot]===id?null:id;applyEquip();sfx('block')}
     else if(d.tab==='armor'){if(isEq(id))S.eq.trinkets=S.eq.trinkets.filter(t=>t!==id);else{if(S.eq.trinkets.length>=3){toast('You can wear 3 trinkets at once',1500);return}S.eq.trinkets.push(id)}applyEquip();sfx('seed')}
     saveInv();render();
   }
   function drop(){
     const id=list[sel];if(!id||D[id].fixed)return;
-    if(isEq(id)){if(D[id].slot)S.eq[D[id].slot]=null;else if(D[id].tab==='weapons')S.eq.weapon='paladin_sword';else if(D[id].tab==='shields')S.eq.shield='paladin_shield';else S.eq.trinkets=S.eq.trinkets.filter(t=>t!==id);applyEquip()}
+    if(isEq(id)){if(D[id].slot)S.eq[D[id].slot]=null;else if(D[id].tab==='bows')S.eq.bow=null;else if(D[id].tab==='weapons')S.eq.weapon='paladin_sword';else if(D[id].tab==='shields')S.eq.shield='paladin_shield';else S.eq.trinkets=S.eq.trinkets.filter(t=>t!==id);applyEquip()}
     S.items[id]--;if(!S.items[id])delete S.items[id];
     const pk=addPickup(id,P.pos.x+Math.sin(P.facing)*1.2,P.pos.z+Math.cos(P.facing)*1.2,{drop:true});pk.ttl=600;
     saveInv();render();
@@ -3244,7 +3295,7 @@ const ITEMS=(()=>{
   function frame(dt){if(!open||!pv)return;spin+=dt;pv.holder.rotation.y=-0.5+spin*0.7;pv.r.setSize(360,360,false);pv.r.render(pv.sc,pv.cam)}
   applyEquip();
   function snapshot(id,size){const p=stage(id);p.holder.rotation.y=0.1;p.r.setSize(size,size,false);p.r.render(p.sc,p.cam);const u=p.cv.toDataURL('image/jpeg',0.88);p.r.setSize(360,360,false);return u}
-  return{D,S,mods,dropLoot,applyEquip,give,toggle,frame,pickups,chests,findBuiltIns,builtIn,snapshot,updateGold,saveInv,icon,isOpen:()=>open};
+  return{D,S,mods,dropLoot,applyEquip,arrowModel,give,toggle,frame,pickups,chests,findBuiltIns,builtIn,snapshot,updateGold,saveInv,icon,isOpen:()=>open};
 })();
 
 if(window.__dbg)window.__dbg.ITEMS=ITEMS;
@@ -3739,11 +3790,12 @@ const DUNGEON=(()=>{
     // hit flash
     if(B.flash>0){B.flash-=dt;for(const m of B.mats)m.emissive&&m.emissive.setRGB(B.flash*4,B.flash*0.5,0)}else if(B.phase>1){const k2=0.08+0.06*Math.sin(B.t*6);for(const m of B.mats)m.emissive&&m.emissive.setRGB(k2*(B.phase-1),0,0)}
     // being hit (he dodges a lot of attacks)
-    if(P.hitNow&&B.state!=='intro'&&B.state!=='dodge'&&dist<5.4&&Math.abs(feet)<4&&(-dx*Math.sin(P.facing)-dz*Math.cos(P.facing))/(dist||1)>0.1){
+    const arB=B.pendHit;B.pendHit=null;
+    if(((P.hitNow&&dist<5.4*(P.kick?1:ITEMS.mods.reach())&&Math.abs(feet)<4&&(P.hitWide||(-dx*Math.sin(P.facing)-dz*Math.cos(P.facing))/(dist||1)>0.1))||arB)&&B.state!=='intro'&&B.state!=='dodge'){
       if(B.dodgeCD<=0&&B.state!=='attack'&&B.state!=='stagger'&&Math.random()<[0.3,0.4,0.5][B.phase-1]){B.state='dodge';B.t2=0;B.dodgeCD=2.6;B.dodgeDir=Math.random()<0.5?-1:1;playB(B,'dodge',1.25*sp,0.1)}
       else{
-        const dmg=(window.DEV&&DEV.onehit)?999:(P.hitDmg||1)*ITEMS.mods.dmg();B.hp-=dmg;B.flash=0.12;sfx('hit');if(typeof lifesteal==='function')lifesteal();
-        if(!P.kick&&ITEMS.mods.burn())B.burnT=3;
+        const dmg=(window.DEV&&DEV.onehit)?999:arB?arB.dmg:(P.hitDmg||1)*ITEMS.mods.dmg();B.hp-=dmg;B.flash=0.12;sfx('hit');if(!arB)lifesteal();
+        if(arB?arB.fire:(!P.kick&&ITEMS.mods.burn()))B.burnT=3;
         B.poise-=P.kick?2:1;if(B.poise<=0&&B.state!=='attack'){B.poise=10+B.phase*2;B.state='stagger';B.t2=0;playB(B,'idle',0.6);toast('Lusth staggers!',900)}
       }
     }
@@ -3847,8 +3899,10 @@ const DUNGEON=(()=>{
     f.hitCD=Math.max(0,f.hitCD-dt);f.cd=Math.max(0,f.cd-dt);
     if(f.flash>0){f.flash-=dt;for(const m of f.mats)m.emissive&&m.emissive.setRGB(f.flash*3,f.flash*0.6,0)}else for(const m of f.mats)m.emissive&&m.emissive.setRGB(0,0,0);
     // the hero's sword and kicks
-    if(P.hitNow&&f.state!=='rise'&&f.hitCD<=0&&dist<(T.boss?4.6:T.file==='maw'?4.0:3.3)&&Math.abs(dy)<2.5&&(-dx*Math.sin(P.facing)-dz*Math.cos(P.facing))/(dist||1)>0.15){lifesteal();
-      const dmg=(window.DEV&&DEV.onehit)?999:(P.hitDmg||1)*ITEMS.mods.dmg(),kb=(P.kick?16:7)*(T.kbResist||1);
+    const arH=f.pendHit;f.pendHit=null;
+    const melee=P.hitNow&&f.state!=='rise'&&f.hitCD<=0&&dist<(T.boss?4.6:T.file==='maw'?4.0:3.3)*(P.kick?1:ITEMS.mods.reach())&&Math.abs(dy)<2.5&&(P.hitWide||(-dx*Math.sin(P.facing)-dz*Math.cos(P.facing))/(dist||1)>0.15);
+    if(melee||arH){if(melee)lifesteal();
+      const dmg=(window.DEV&&DEV.onehit)?999:arH?arH.dmg:(P.hitDmg||1)*ITEMS.mods.dmg(),kb=(arH?3:P.kick?16:(P.hitKB?P.hitKB*0.9:7))*(T.kbResist||1);if(arH&&arH.fire)f.burnT=4;
       f.hp-=dmg;f.hitCD=0.25;f.flash=0.14;f.kx=dx/(dist||1)*-kb;f.kz=dz/(dist||1)*-kb;sfx('hit');
       if(f.hp<=0){f.dead=true;f.t=0;f.bar.visible=false;sfx('mdie');
         const h=(kb*1.6+2)*(T.boss?0.5:1),imp=new V3(-dx/(dist||1)*h,2.5+kb*0.3,-dz/(dist||1)*h);
@@ -4064,8 +4118,17 @@ const DUNGEON=(()=>{
     if(D.s.depths){sun.intensity=0.1;hemi.intensity=0.55;scene.fog.color.setRGB(0.16,0.05,0.02);return}
     sun.intensity=0.12;hemi.intensity=0.42;scene.fog.color.setRGB(0.04,0.06,0.09);
   }
-  if(window.__dbg)window.__dbg.DUNGEON={enter,enterDepths,get D(){return D},build};
-  return{ground,collide,camClamp,prompt,lighting,forceExit,enterDepths,get inDepths(){return !!(D&&D.s.depths)},get active(){return !!D},get anim(){return !!anim}};
+  if(window.__dbg)window.__dbg.DUNGEON={enter,enterDepths,arrowHit,get D(){return D},build};
+  function arrowHit(p,a){
+    if(!D)return false;const ly=p.y-D.O.y;
+    for(const R of D.rooms){
+      if(R.boss&&!R.boss.dead){const B=R.boss;if(Math.hypot(p.x-B.x,p.z-B.z)<1.8&&ly>-0.2&&ly<7.4){B.pendHit=a;return true}}
+      for(const f of R.foes||[]){if(f.dead||f.state==='rise'||!f.T)continue;const r=f.T.boss?1.5:f.T.file==='maw'?1.5:0.8;
+        if(Math.hypot(p.x-f.x,p.z-f.z)<r&&ly>-0.2&&ly<(f.T.bar||2.2)+0.3){f.pendHit=a;return true}}}
+    return false}
+  function targets(){const out=[];if(!D)return out;for(const R of D.rooms){if(R.boss&&!R.boss.dead)out.push(new V3(R.boss.x,D.O.y+3.6,R.boss.z));for(const f of R.foes||[])if(!f.dead&&f.T&&f.state!=='rise')out.push(new V3(f.x,D.O.y+(f.T.bar||2)*0.55,f.z))}return out}
+  function solidAt(p){if(!D)return false;for(const b of D.allBoxes||D.solids){if(b.gate&&b.open>0.5)continue;if(p.x>b.x0&&p.x<b.x1&&p.y>b.y0&&p.y<b.y1&&p.z>b.z0&&p.z<b.z1)return true}return false}
+  return{ground,collide,camClamp,prompt,lighting,forceExit,enterDepths,arrowHit,solidAt,targets,get inDepths(){return !!(D&&D.s.depths)},get active(){return !!D},get anim(){return !!anim}};
 })();
 
 // =====================================================================
@@ -4338,14 +4401,14 @@ const VILLAGE=(()=>{
       {text:()=>K===KNIGHTS[0]?'Me. Obviously. Garrick would tell you otherwise, but Garrick is wrong.':'Rowan has won three hundred bouts. I\'ve won three hundred and one. I keep count.',goto:0}],()=>{K.talking=false});
   }
   // ---------- Vesper's shop: buy gear and elixirs, sell materials ----------
-  const STOCK=[['flame_hood',150],['flame_mantle',260],['flame_boots',150],['fireproof_elixir',60],['health_elixir',90],['stamina_elixir',70],['swift_elixir',60],['meat',18]];
+  const STOCK=[['arrow',30,10],['knight_bow',320],['iron_claymore',240],['knight_greatsword',480],['flame_hood',150],['flame_mantle',260],['flame_boots',150],['fireproof_elixir',60],['health_elixir',90],['stamina_elixir',70],['swift_elixir',60],['meat',18]];
   const shop=document.createElement('div');shop.id='shop';document.body.appendChild(shop);
   let shopTab='buy',shopOn=false;
   function renderShop(){
     const D=ITEMS.D,S=ITEMS.S;let h='<div class="shHead"><b>Vesper\'s Wares</b><span>◈ '+S.gold+' gold</span><button data-x="close">✕</button></div>'+
       '<div class="shTabs"><button data-t="buy" class="'+(shopTab==='buy'?'on':'')+'">Buy</button><button data-t="sell" class="'+(shopTab==='sell'?'on':'')+'">Sell</button></div><div class="shList">';
-    if(shopTab==='buy'){for(const [id,price] of STOCK){const d=D[id];if(!d)continue;const own=S.items[id]||0,can=S.gold>=price;
-      h+='<div class="shRow"><img src="'+ITEMS.icon(id)+'" alt=""><div class="shInfo"><b>'+d.name+(own?' <small>(have '+own+')</small>':'')+'</b><span>'+(d.def?'Armor '+d.def+' · ':'')+(d.effect||d.desc)+'</span></div><button data-buy="'+id+'" '+(can?'':'disabled')+'>'+price+' ◈</button></div>'}}
+    if(shopTab==='buy'){for(const [id,price,qty] of STOCK){const d=D[id];if(!d)continue;const own=S.items[id]||0,can=S.gold>=price;
+      h+='<div class="shRow"><img src="'+ITEMS.icon(id)+'" alt=""><div class="shInfo"><b>'+(qty?qty+' ':'')+d.name+(own?' <small>(have '+own+')</small>':'')+'</b><span>'+(d.def?'Armor '+d.def+' · ':'')+(d.effect||d.desc)+'</span></div><button data-buy="'+id+'" '+(can?'':'disabled')+'>'+price+' ◈</button></div>'}}
     else{const mats=Object.keys(S.items).filter(id=>D[id]&&D[id].tab==='materials'&&S.items[id]>0);
       if(!mats.length)h+='<p class="shNone">Nothing to sell. Bring me gems, ore, horns and claws from the wilds.</p>';
       for(const id of mats){const d=D[id];h+='<div class="shRow"><img src="'+ITEMS.icon(id)+'" alt=""><div class="shInfo"><b>'+d.name+' <small>×'+S.items[id]+'</small></b><span>'+d.value+' gold each</span></div><button data-sell="'+id+'">Sell 1</button><button data-sellall="'+id+'">All</button></div>'}}
@@ -4356,7 +4419,7 @@ const VILLAGE=(()=>{
   shop.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const S=ITEMS.S;
     if(b.dataset.x)return closeShop();
     if(b.dataset.t){shopTab=b.dataset.t;return renderShop()}
-    if(b.dataset.buy){const id=b.dataset.buy,price=STOCK.find(s=>s[0]===id)[1];if(S.gold<price)return;S.gold-=price;ITEMS.give(id,1);ITEMS.updateGold();ITEMS.saveInv();sfx('orb');renderShop()}
+    if(b.dataset.buy){const id=b.dataset.buy,st=STOCK.find(s=>s[0]===id),price=st[1];if(S.gold<price)return;S.gold-=price;ITEMS.give(id,st[2]||1);ITEMS.updateGold();ITEMS.saveInv();sfx('orb');renderShop()}
     const sid=b.dataset.sell||b.dataset.sellall;if(sid){const n=b.dataset.sellall?S.items[sid]:1,v=ITEMS.D[sid].value*n;S.items[sid]-=n;if(S.items[sid]<=0)delete S.items[sid];S.gold+=v;ITEMS.updateGold();ITEMS.saveInv();sfx('seed');renderShop()}
   });
   addEventListener('keydown',e=>{if(!shopOn)return;e.stopImmediatePropagation();if(e.code==='Escape'||e.code==='KeyE')closeShop()},true);
@@ -4612,6 +4675,175 @@ const VOLCANO=(()=>{
   return{atmos,fireBurst,ignite,LAVA,protection,zone,lavaMat};
 })();
 if(window.__dbg)Object.assign(window.__dbg,{VOLCANO,VOLC,MONSTER_TYPES,placeMonster:(...a)=>placeMonster(...a)});
+// =====================================================================
+// ARMS — great swords, bows & arrows, and the double-tap roll
+// T readies / puts away the bow · hold Q or right mouse to aim · F / click to shoot
+// double-tap W to roll (brief invulnerability, costs stamina)
+// =====================================================================
+const ARMS=(()=>{
+  const A={bowMode:false,aiming:false,aimK:0,drawn:0,drawT:0,phase:'idle',quick:false,shotCD:0,bowObj:null,nock:null,lastW:-9,arrows:[]};
+  const GS_COMBO=[{n:'gsSlash1',hit:0.57,dmg:1.35,kb:13},{n:'gsSlash2',hit:1.07,dmg:1.35,kb:13},{n:'gsSlash3',hit:1.13,dmg:2.3,kb:18,wide:true}];
+  const GS_SPEED={gsWalk:1.04,gsRun:2.48};
+  // HUD: crosshair + bow/arrow counter
+  const xh=document.createElement('div');xh.id='xhair';document.getElementById('hud').appendChild(xh);
+  const ah=document.createElement('div');ah.id='arrowHud';document.getElementById('hud').appendChild(ah);
+  function bone(re){let b=null;if(HERO.model)HERO.model.traverse(o=>{if(!b&&o.isBone&&re.test(o.name))b=o});return b}
+  // the bow in the left hand while it's readied, on the back otherwise
+  const BOW_HAND={pos:[2,9,2],rot:[0,0,-Math.PI/2]},BOW_BACK={pos:[0,8,-20],rot:[0,Math.PI/2,0.45]};
+  let curBowId=null;
+  function placeBow(){
+    if(!HERO.ready)return;const d=ITEMS.mods.bow(),id=d?Object.keys(ITEMS.D).find(k=>ITEMS.D[k]===d):null;
+    if(id!==curBowId){if(A.bowObj){A.bowObj.parent&&A.bowObj.parent.remove(A.bowObj);A.bowObj=null;A.nock=null}curBowId=id;
+      if(id){const g=new THREE.Group(),m=d.model();g.add(m);A.bowObj=g;A.string=null;m.traverse(o=>{if(o.isMesh)o.castShadow=true;if(o.userData.bowString)A.string=o});
+        const n=ITEMS.arrowModel();n.visible=false;g.add(n);A.nock=n}}
+    if(!id){if(A.bowMode)setBowMode(false);return}
+    const hold=A.bowMode,parent=hold?(A.lh||(A.lh=bone(/LeftHand$/))):(A.sp||(A.sp=bone(/Spine2$/)));if(!parent)return;
+    const c=hold?BOW_HAND:BOW_BACK;if(A.bowObj.parent!==parent)parent.add(A.bowObj);
+    const ws=new V3();parent.getWorldScale(ws);A.bowObj.scale.setScalar(1/ws.x);A.bowObj.position.set(c.pos[0],c.pos[1],c.pos[2]);A.bowObj.rotation.set(c.rot[0],c.rot[1],c.rot[2]);
+  }
+  function setBowMode(on){
+    if(on&&!ITEMS.mods.bow()){toast('Equip a bow first (Inventory → Bows)',1800);return}
+    A.bowMode=on;A.aiming=false;A.phase='idle';A.drawn=0;if(HERO.lock&&/^bow/.test(HERO.lock.name))HERO.lock=null;
+    placeBow();sfx('swing');toast(on?'🏹 Bow ready · hold Q / right mouse to aim, F / click to shoot · T to put away':'Sword ready',on?2600:1000);
+  }
+  // show / hide the sword and shield to match what's in hand
+  function gearVis(){
+    const B=ITEMS.builtIn;if(!B)return;
+    ITEMS.findBuiltIns();if(!B.done)return;
+    // (the model's mesh names are shuffled, so the props are the meshes found by the joint they hang from)
+    const showSh=!A.bowMode&&!ITEMS.mods.great(),showSw=!A.bowMode;
+    for(const [k,show] of[['shield',showSh],['sword',showSw]]){const b=B[k];if(!b)continue;if(b.custom)b.custom.visible=show;b.mesh.visible=show&&!b.custom}
+  }
+  // ---------- great sword combo ----------
+  function gsAttack(){
+    const now=performance.now()/1000;
+    HERO.combo=(now-(HERO.lastAtk||0)<1.25)?((HERO.combo||0)+1)%3:0;HERO.lastAtk=now;
+    const c=GS_COMBO[HERO.combo],ts=1.2,pre=0.45,post=0.5,start=Math.max(0,c.hit-pre),dur=(c.hit-start+post)/ts;
+    P.attackT=dur;P.attackHitAt=dur-(c.hit-start)/ts;P.hitPending=true;P.hitDmg=c.dmg;P.hitKB=c.kb;P.hitWide=!!c.wide;P.idleT=0;sfx('swing');
+    heroOnce(c.n,ts,null,()=>{P.hitWide=false},start);HERO.lock.dur=dur;
+  }
+  // ---------- bow ----------
+  const ray=new THREE.Raycaster(),_d=new V3(),_o=new V3(),_t=new V3();
+  function aimPoint(){camera.getWorldDirection(_d);_t.copy(camera.position).addScaledVector(_d,80);
+    // land on terrain if it's in the way (march along the view ray)
+    if(!P.inShrine)for(let s=4;s<80;s+=2){_o.copy(camera.position).addScaledVector(_d,s);if(_o.y<terrainH(_o.x,_o.z)){_t.copy(_o);break}}
+    return _t}
+  function fire(){
+    const bw=ITEMS.mods.bow();if(!bw)return;
+    if(ITEMS.mods.arrows()<=0){toast('Out of arrows! Buy more from Vesper or loot monsters',1800);sfx('block');return}
+    ITEMS.S.items.arrow--;if(!ITEMS.S.items.arrow)delete ITEMS.S.items.arrow;ITEMS.saveInv();
+    let tgt;
+    if(A.aimK>0.5)tgt=aimPoint().clone();
+    else{ // hip shot: snap to the nearest foe in front, or fly straight ahead
+      const f=new V3(Math.sin(P.facing),0,Math.cos(P.facing));let best=null,bd=30;
+      const cands=[];if(!P.inShrine){for(const mu of MONSTERS)if(!mu.dead&&mu.g.visible)cands.push(new V3(mu.g.position.x,mu.g.position.y+(mu.T.bar||2)*0.55,mu.g.position.z))}
+      else if(DUNGEON.targets)cands.push(...DUNGEON.targets());
+      for(const c of cands){const dx=c.x-P.pos.x,dz=c.z-P.pos.z,d=Math.hypot(dx,dz);if(d<bd&&(dx*f.x+dz*f.z)/(d||1)>0.8){bd=d;best=c}}
+      tgt=best||P.pos.clone().add(new V3(f.x*40,1.6,f.z*40))}
+    const from=new V3();(A.lh||bone(/LeftHand$/)||HERO.model).getWorldPosition(from);if(!A.bowMode||from.distanceTo(P.pos)>3)from.copy(P.pos).add(new V3(0,1.45,0));
+    const dir=tgt.clone().sub(from);const dist=dir.length();dir.normalize();
+    const speed=58*(0.55+0.45*A.drawn),v=dir.multiplyScalar(speed);v.y+=0.5*9.8*(dist/speed);   // loft so the arrow drops onto the crosshair
+    const m=ITEMS.arrowModel();m.position.copy(from);scene.add(m);
+    let fireFx=null;if(bw.fire){fireFx=new THREE.PointLight(0xff7a20,1.4,5);m.add(fireFx);const fl=new THREE.Mesh(new THREE.SphereGeometry(0.05,8,6),new THREE.MeshBasicMaterial({color:0xffa040}));fl.position.z=0.38;m.add(fl)}
+    A.arrows.push({m,v,t:0,stuck:false,dmg:bw.power/10*1.6*(0.5+0.5*A.drawn),fire:!!bw.fire,fx:P.pos.x,fz:P.pos.z});
+    sfx('glide');A.drawn=0;A.shotCD=0.25;
+    heroOnce('bowRecoil',1.5);P.attackT=0.3;A.phase='recoil';
+  }
+  function pressShoot(){
+    if(!A.bowMode)return false;
+    if(A.shotCD>0||HERO.lock&&HERO.lock.name==='roll')return true;
+    if(A.aiming){if(A.phase==='drawn'||A.phase==='aim'||(A.phase==='draw'&&A.drawn>0.35))fire();return true}
+    // quick shot from the hip: a fast draw, then release
+    if(A.phase==='idle'&&P.state==='ground'){A.quick=true;A.phase='draw';A.drawT=0;P.facing=Math.atan2(-Math.sin(cam.yaw),-Math.cos(cam.yaw));heroOnce('bowDraw',2.0);P.attackT=0.55}
+    return true;
+  }
+  function damageAt(a,p){
+    // outdoor monsters
+    if(!P.inShrine){
+      for(const mu of MONSTERS){if(mu.dead||!mu.g.visible)continue;const T=mu.T,g=mu.g.position,r=T.boss?1.5:T.volcano?1.4:0.8,h=(T.bar||2.2)+0.3;
+        if(Math.hypot(p.x-g.x,p.z-g.z)<r&&p.y>g.y-0.2&&p.y<g.y+h){damageMonster(mu,a.dmg,4,0.4,a.fx,a.fz);if(a.fire&&!T.volcano&&!mu.dead){mu.burnT=4;mu.burnAcc=0}mu.alerted=true;return true}}
+      for(const b of blobs){if(!b.alive)continue;const g=b.g.position;if(Math.hypot(p.x-g.x,p.z-g.z)<0.8&&Math.abs(p.y-g.y-0.4)<0.8){
+        b.hp-=(window.DEV&&DEV.onehit)?99:a.dmg;b.hurtT=0.15;if(b.hp<=0){b.alive=false;b.g.visible=false;b.respawn=clock+90;ITEMS.dropLoot('blob',g)}sfx('hit');return true}}
+    }else if(DUNGEON.arrowHit&&DUNGEON.arrowHit(p,a))return true;
+    return false;
+  }
+  function updateArrows(dt){
+    for(let i=A.arrows.length-1;i>=0;i--){const a=A.arrows[i];a.t+=dt;
+      if(a.stuck){if(a.t>20){scene.remove(a.m);A.arrows.splice(i,1)}continue}
+      const steps=3,h=dt/steps;let done=false;
+      for(let s=0;s<steps&&!done;s++){
+        a.v.y-=9.8*h;a.m.position.addScaledVector(a.v,h);const p=a.m.position;
+        if(damageAt(a,p)){sfx('hit');scene.remove(a.m);A.arrows.splice(i,1);done=true;break}
+        let hitWorld=false;
+        if(P.inShrine){if(DUNGEON.solidAt&&DUNGEON.solidAt(p))hitWorld=true}
+        else{if(p.y<terrainH(p.x,p.z))hitWorld=true;else nearObs(p.x,p.z,o=>{if(!hitWorld&&p.y<o.top&&Math.hypot(p.x-o.x,p.z-o.z)<o.r)hitWorld=true})}
+        if(hitWorld){a.stuck=true;a.t=0;sfx('block');done=true}
+      }
+      if(!done){_o.copy(a.m.position).add(a.v);a.m.lookAt(_o)}
+      if(a.t>8&&!a.stuck){scene.remove(a.m);A.arrows.splice(i,1)}
+    }
+  }
+  // ---------- roll ----------
+  addEventListener('keydown',e=>{
+    if(e.repeat||!started||(e.code!=='KeyW'&&e.code!=='ArrowUp'))return;
+    const now=performance.now()/1000,dbl=now-A.lastW<0.3;A.lastW=dbl?-9:now;if(!dbl)return;
+    if(P.cine||P.state!=='ground'||P.rollT>0||P.freezeT>0||!HERO.ready||!HERO.actions.roll)return;
+    if(P.stamina<15||P.exhausted){toast('Too tired to roll',900);return}
+    P.stamina-=18;P.usedT=0;P.rollT=0.72;P.rollDir=Math.atan2(-Math.sin(cam.yaw),-Math.cos(cam.yaw));P.facing=P.rollDir;
+    P.attackT=0;P.hitPending=false;P.queued=false;P.jumpSlash=false;P.blocking=false;A.aiming=false;A.phase='idle';
+    heroOnce('roll',1.7);HERO.lock.dur=0.72;sfx('glide');
+  });
+  // the roll's movement: a quick burst forward, slowing as he comes up
+  function rollMove(dt,v){
+    P.rollT-=dt;const k=P.rollT>0.2?8.6:3.5;v.x=Math.sin(P.rollDir)*k;v.z=Math.cos(P.rollDir)*k;P.facing=P.rollDir;
+  }
+  // ---------- anims: what to play instead of the sword-and-shield set ----------
+  function remap(want,ts,hs){
+    if(A.bowMode&&P.state==='ground'){
+      if(A.aiming){
+        if(hs>0.4){const f=P.facing,fwd=P.vel.x*Math.sin(f)+P.vel.z*Math.cos(f),side=P.vel.x*Math.cos(f)-P.vel.z*Math.sin(f);
+          if(Math.abs(side)>Math.abs(fwd))return[side>0?'bowWalkL':'bowWalkR',clamp(Math.abs(side)/1.4,0.6,1.8)];
+          return[fwd>0?'bowWalkF':'bowWalkB',clamp(Math.abs(fwd)/1.08,0.6,1.8)]}
+        return['bowAim',0.5]}
+      if(want==='idle'||want==='cIdle')return['bowIdle',1];
+      return[want,ts];
+    }
+    if(ITEMS.mods.great()&&P.state==='ground'){
+      if(want==='idle'||want==='cIdle')return['gsIdle',1];
+      if(want==='walk'||want==='cWalk')return['gsWalk',clamp(hs/GS_SPEED.gsWalk,0.6,1.9)];
+      if(want==='run'||want==='cRun')return['gsRun',clamp(hs/GS_SPEED.gsRun,0.8,2.3)];
+      if(want==='cBlock'||want==='cBlockUp')return['gsBlock',1];
+    }
+    return[want,ts];
+  }
+  // T key
+  addEventListener('keydown',e=>{if(e.code==='KeyT'&&!e.repeat&&started&&!invOpen&&!P.cine&&!(window.MENU&&MENU.isOpen&&MENU.isOpen()))setBowMode(!A.bowMode)});
+  updaters.push(dt=>{
+    if(!HERO.ready||typeof ITEMS==='undefined')return;
+    if(ITEMS.S.newArms&&started){ITEMS.S.newArms=false;setTimeout(()=>toast('⚔ New gear: an Iron Claymore, a Traveler\'s Bow and 20 arrows are in your inventory. T readies the bow, double-tap W rolls.',6000),2500)}
+    placeBow();gearVis();
+    if(P.rollT>0&&(P.state==='climb'||P.state==='swim'||P.cine))P.rollT=0;
+    A.shotCD=Math.max(0,A.shotCD-dt);
+    // aiming: hold Q / right mouse while the bow is out
+    const want=A.bowMode&&(keys.KeyQ||mouseRight)&&P.state==='ground'&&!P.cine&&P.freezeT<=0&&!(P.rollT>0);
+    if(want&&!A.aiming){A.aiming=true;if(A.phase==='idle'){A.phase='draw';A.drawT=0;A.quick=false;heroOnce('bowDraw',1.6)}}
+    if(!want&&A.aiming){A.aiming=false;if(A.phase==='drawn'||A.phase==='aim'||A.phase==='draw'){A.phase='idle';A.drawn=0;if(HERO.lock&&/^bow/.test(HERO.lock.name))HERO.lock=null}}
+    P.aiming=A.aiming;
+    if(A.phase==='draw'){A.drawT+=dt;const D_T=A.quick?0.5:0.62;A.drawn=Math.min(1,A.drawT/D_T);if(A.drawT>=D_T){A.drawn=1;if(A.quick){A.quick=false;fire()}else A.phase='drawn'}}
+    else if(A.phase==='recoil'){if(!HERO.lock||HERO.lock.name!=='bowRecoil'){A.phase='idle';if(A.aiming){A.phase='draw';A.drawT=0;heroOnce('bowDraw',1.8)}}}
+    if(A.aiming)P.facing=Math.atan2(-Math.sin(cam.yaw),-Math.cos(cam.yaw));
+    A.aimK+=((A.aiming?1:0)-A.aimK)*Math.min(1,dt*8);
+    // the nocked arrow and the string pull
+    if(A.nock){const pull=A.bowMode&&(A.phase==='draw'||A.phase==='drawn')?(A.phase==='drawn'?1:A.drawn):0;A.nock.visible=pull>0.25;
+      const H=A.string?A.string.userData.bowString:null;if(H){const z=H.tipZ-0.5*pull,pa=A.string.geometry.attributes.position;pa.setZ(1,z);pa.needsUpdate=true;A.nock.position.set(0,0,z+0.37)}}
+    xh.classList.toggle('on',A.aimK>0.5);
+    const bw=ITEMS.mods.bow();ah.classList.toggle('on',A.bowMode);if(A.bowMode&&bw)ah.innerHTML='🏹 '+bw.name+' · <b>'+ITEMS.mods.arrows()+'</b> arrows';
+    updateArrows(dt);
+  });
+  return{gearVis,remap,gsAttack,pressShoot,rollMove,setBowMode,get bowMode(){return A.bowMode},get aiming(){return A.aiming},get aimK(){return A.aimK},A};
+})();
+if(window.__dbg)window.__dbg.ARMS=ARMS;
+
 
 // =====================================================================
 // DEVELOPER MODE — press ` (backquote) or F2, or Esc → Settings → Developer mode.
