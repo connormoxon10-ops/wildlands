@@ -203,3 +203,31 @@ The island is now **four times the area** (3.2 km across), with 20 shrines, 9 to
 **Every monster has twice the health it used to.**
 
 *Saves from the old, smaller island can't be loaded on the new one (the shrines and chests are in different places), but your inventory carries over.*
+
+## The Molten Depths (final dungeon)
+Mount Ember's crater is now a sheer **shaft**. Jump in from the rim and you **skydive** down: belly-down, steering with WASD. Near the bottom you plunge into **the Molten Depths**, a lava dungeon. Bring heat protection: the heat down here is always scorching, so you need the full Flamebreaker set, a Fireproof Elixir, or the Bloodmoon Mantle.
+
+The rooms, in order:
+1. **The Descent:** a landing cavern with lava pools.
+2. **Bridges of Fire:** zig-zag bridges over a lava lake, with fire jets on a cycle.
+3. **Trial of Strength:** two Magma Maws.
+4. **The Eruption:** survive about 30 s of telegraphed geysers while a Maw hunts you.
+5. **Rising Pillars:** the pillars rise over lava here.
+6. **Trial of Strength:** two Maws and two Mutants.
+7. **Throne of Lusth:** the final boss.
+
+Falling into lava costs a heart, sets you alight, and returns you to the room's checkpoint.
+
+**Lusth, the Vampire Lord** stands four times your height and fights with real capoeira:
+- **Kicks:** armada and meia-lua spinning kicks, a quick martelo, a bênção push kick that sends you flying, and a spinning chapa back kick.
+- **Rasteira sweep:** low and unblockable. Jump over it.
+- **Movement:** he crosses the arena with an aú cartwheel and dodges your attacks often.
+- **Phase 2** (60% health): he gets faster and his sweeps send out fire rings. Jump those too.
+- **Phase 3** (30% health): he gets faster still, geysers chase you, and he summons two Magma Maws.
+
+Beat him to win:
+- **Eclipse Blade:** 42 attack, sets foes on fire, and every hit heals ¼ heart.
+- **Bloodmoon Mantle:** 10 defense and complete heat immunity on its own.
+- **+2 heart containers, +1 stamina vessel and 1000 gold.**
+
+Dev mode can teleport you to the crater rim.
