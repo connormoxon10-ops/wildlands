@@ -97,7 +97,7 @@ Defeated monsters **ragdoll**: the killing blow throws the body, which tumbles a
 
 ## Shrines
 
-Every shrine has a glowing **lift** on its base. Step onto it and it carries you down into a sealed puzzle dungeon:
+Every shrine is a carved-stone platform with a rune-covered pillar, rune obelisks and a floating crystal; its runes glow orange until you clear it, then blue. Each one has a glowing **lift** on its base. Step onto it and it carries you down into a sealed puzzle dungeon:
 
 1. **Entry hall** with the lift.
 2. **Two puzzle rooms.** The door at the end of each one opens when you solve it. Each shrine mixes two of these:
@@ -129,3 +129,25 @@ A full day lasts about 15 minutes: around **12 minutes of daylight** (6:00–18:
 ### Training yard
 - **Sir Rowan** and **Sir Garrick** spar in the fenced ring by the village. They circle each other and take turns attacking; blocks ring out with a clang and a burst of sparks, and sometimes a blow lands and staggers the defender. They carry the Paladin's own sword and shield.
 - Walk up and they stop to talk. Ask them for combat advice, or who's winning.
+
+## Armor
+
+Armor goes on your **head**, **body** and **legs**, and you can see it on your character. Each piece is shaped to the Paladin's body and moves with him.
+
+| Set | Head | Body | Legs | Where to find it |
+|---|---|---|---|---|
+| Leather | Leather Cap (1) | Leather Jerkin (2) | Leather Boots (1) | chests near the start |
+| Iron | Iron Helm (3) | Iron Cuirass (4) | Iron Greaves (3) | chests further out |
+| Royal | Royal Helm (5) | Royal Plate (6) | Royal Greaves (5) | shrine chests, Warrok bosses |
+
+Each armor point cuts incoming damage (a full royal set takes about half). Your total is shown at the top of the inventory. Equip pieces from **I → Armor**; trinkets (rings, gloves, amulet, feather) still use their own 3 slots.
+
+## Developer mode
+
+Press **`** (backquote) or **F2**, or go to **Esc → Settings → Developer mode**.
+- **Cheats:** infinite health, infinite stamina, one-hit kills, freeze the time of day.
+- **Give:** any item (with an amount), every item at once, +4 Light Orbs, +500 gold, a full heal, +1 heart, +1 stamina vessel.
+- **Summon:** Mutants, Zombies, Warrok bosses or Blobs in front of you (1, 3 or 5 at a time), and **kill everything nearby**.
+- **World:** time-of-day slider, teleport to the village or any shrine or tower, reveal all shrines on the map.
+
+A **DEV** badge shows while any cheat is on. Cheats reset when you reload.
