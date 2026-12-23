@@ -168,6 +168,9 @@ Jump, then press **Space** again in mid-air to open it.
 The island is now **four times the area** (3.2 km across), with 20 shrines, 9 towers, 24 treasure chests and over 7,000 trees.
 
 **Mount Ember**, the volcano in the south-east, is a land of ash plains, lava pools and a smoking crater lake, with falling ash and a red haze.
+- **The mountain:** ridged and gullied slopes with stepped lava-flow cliffs, and three smaller side cones with craters of their own.
+- **The Ember Trail:** a gravel path lined with edging stones, boulders and cairns. It starts at the foot of the volcano facing Hearthmoor, spirals up the mountain and passes under two natural stone arches, ending at a lookout on the crater rim.
+- **Formations:** clusters of hexagonal **basalt columns** (climb and hop across them), towering twisted **rock spires** on the ash plains, glossy **obsidian** crystal clusters by the lava pools, and **steam vents** puffing on the slopes.
 - **Heat:** without protection you **catch fire** and lose half a heart every couple of seconds. The HUD tells you whether you're protected.
   - **The slopes and plains:** any **Flamebreaker** piece protects you.
   - **The cone and around lava:** you need the **full Flamebreaker set**.
