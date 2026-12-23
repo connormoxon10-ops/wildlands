@@ -100,15 +100,19 @@ Defeated monsters **ragdoll**: the killing blow throws the body, which tumbles a
 Every shrine is a carved-stone platform with a rune-covered pillar, rune obelisks and a floating crystal; its runes glow orange until you clear it, then blue. Each one has a glowing **lift** on its base. Step onto it and it carries you down into a sealed puzzle dungeon:
 
 1. **Entry hall** with the lift.
-2. **Two puzzle rooms.** The door at the end of each one opens when you solve it. Each shrine mixes two of these:
-   - **Weight of Stone:** walk into stone blocks to push them onto the glowing plates. If a block gets stuck, strike the orange crystal by the entrance to reset them.
-   - **Crystal Lights:** strike crystals with your sword. Each hit flips that crystal and its neighbours. Turn them all blue.
-   - **Drifting Stones:** jump across moving platforms over a chasm. Falling costs half a heart and sends you back to the room's entrance.
-   - **Swift Descent:** climb to the balcony, step on the plate, then glide across the chasm before the door shuts.
+2. **Puzzle rooms** (two in shrines 1–4, three in shrines 5–12). The door at the end of each one opens when you solve it. Every shrine has its own mix of:
+   - **Weight of Stone:** push stone blocks onto the glowing plates. If a block gets stuck, strike the orange crystal by the entrance to reset them.
+   - **Crystal Lights:** strike crystals with your sword. Each hit also flips its neighbours. Turn them all blue.
+   - **Drifting Stones:** jump across moving platforms over a chasm.
+   - **Swift Descent:** step on the balcony plate, then glide across the chasm before the door shuts.
+   - **Trial of Strength:** the door seals behind you and enemies rise from the floor (zombies, Mutants, and a Warrok in the last shrine). Defeat them all.
+   - **Whirling Blades:** low spinning blade arms sweep the hall. Jump them; a hit knocks you back.
+   - **Rising Pillars:** ride the rising and sinking pillars up to a high ledge and strike the switch.
+   - **Echoing Crystals:** crystals light up in a sequence of tones. Strike them back in the same order; hit the eye stone to hear it again.
 3. **Reward room** with a treasure chest (gear, elixirs or gems, plus gold) and the **altar**: press E to receive the Light Orb.
 4. Ride the lift behind the altar back to the surface. You can also leave anytime from the entry lift.
 
-Shrines 7–12 are harder: two blocks, five crystals, faster platforms that also rise and fall, and a shorter timer.
+Shrines 7–12 are harder: two blocks, five crystals, longer sequences, faster blades and platforms, and a shorter timer.
 
 ## Hearthmoor village
 
@@ -151,3 +155,10 @@ Press **`** (backquote) or **F2**, or go to **Esc → Settings → Developer mod
 - **World:** time-of-day slider, teleport to the village or any shrine or tower, reveal all shrines on the map.
 
 A **DEV** badge shows while any cheat is on. Cheats reset when you reload.
+
+## Paraglider
+
+Jump, then press **Space** again in mid-air to open it.
+- **The wing:** a ram-air canopy with airfoil cells, 32 suspension lines and risers down to your hands. It unfurls when you open it and collapses when you let go.
+- **Flying it:** it keeps its momentum and builds speed gradually. It turns at a limited rate, **banks into turns** (and sinks faster in steep ones), and you swing beneath it. **Pull back (S) to brake.**
+- **Sound:** the rush of wind rises with your speed.
