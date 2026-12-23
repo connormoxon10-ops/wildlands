@@ -3739,7 +3739,7 @@ const DUNGEON=(()=>{
     // hit flash
     if(B.flash>0){B.flash-=dt;for(const m of B.mats)m.emissive&&m.emissive.setRGB(B.flash*4,B.flash*0.5,0)}else if(B.phase>1){const k2=0.08+0.06*Math.sin(B.t*6);for(const m of B.mats)m.emissive&&m.emissive.setRGB(k2*(B.phase-1),0,0)}
     // being hit (he dodges a lot of attacks)
-    if(P.hitNow&&B.state!=='intro'&&B.state!=='dodge'&&dist<5.4&&Math.abs(feet)<4&&(-dx*Math.sin(P.facing)-dz*Math.cos(P.facing))/(dist||1)<-0.1){
+    if(P.hitNow&&B.state!=='intro'&&B.state!=='dodge'&&dist<5.4&&Math.abs(feet)<4&&(-dx*Math.sin(P.facing)-dz*Math.cos(P.facing))/(dist||1)>0.1){
       if(B.dodgeCD<=0&&B.state!=='attack'&&B.state!=='stagger'&&Math.random()<[0.3,0.4,0.5][B.phase-1]){B.state='dodge';B.t2=0;B.dodgeCD=2.6;B.dodgeDir=Math.random()<0.5?-1:1;playB(B,'dodge',1.25*sp,0.1)}
       else{
         const dmg=(window.DEV&&DEV.onehit)?999:(P.hitDmg||1)*ITEMS.mods.dmg();B.hp-=dmg;B.flash=0.12;sfx('hit');if(typeof lifesteal==='function')lifesteal();
@@ -3847,7 +3847,7 @@ const DUNGEON=(()=>{
     f.hitCD=Math.max(0,f.hitCD-dt);f.cd=Math.max(0,f.cd-dt);
     if(f.flash>0){f.flash-=dt;for(const m of f.mats)m.emissive&&m.emissive.setRGB(f.flash*3,f.flash*0.6,0)}else for(const m of f.mats)m.emissive&&m.emissive.setRGB(0,0,0);
     // the hero's sword and kicks
-    if(P.hitNow&&f.state!=='rise'&&f.hitCD<=0&&dist<(T.boss?4.6:3.3)&&Math.abs(dy)<2.5&&(-dx*Math.sin(P.facing)-dz*Math.cos(P.facing))/(dist||1)<-0.15){lifesteal();
+    if(P.hitNow&&f.state!=='rise'&&f.hitCD<=0&&dist<(T.boss?4.6:T.file==='maw'?4.0:3.3)&&Math.abs(dy)<2.5&&(-dx*Math.sin(P.facing)-dz*Math.cos(P.facing))/(dist||1)>0.15){lifesteal();
       const dmg=(window.DEV&&DEV.onehit)?999:(P.hitDmg||1)*ITEMS.mods.dmg(),kb=(P.kick?16:7)*(T.kbResist||1);
       f.hp-=dmg;f.hitCD=0.25;f.flash=0.14;f.kx=dx/(dist||1)*-kb;f.kz=dz/(dist||1)*-kb;sfx('hit');
       if(f.hp<=0){f.dead=true;f.t=0;f.bar.visible=false;sfx('mdie');
