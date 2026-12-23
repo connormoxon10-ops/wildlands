@@ -39,6 +39,13 @@ canvas#game{display:block;width:100vw;height:100vh;cursor:crosshair}
 #menu .mKeys td:first-child{color:#e8c978;white-space:nowrap;width:40%}
 #bossBar{position:absolute;top:22px;left:50%;transform:translateX(-50%);width:min(560px,60vw);opacity:0;transition:opacity .4s;text-align:center;font-family:Georgia,'Times New Roman',serif}
 #bossBar.on{opacity:1}
+#lusthBar{position:absolute;bottom:64px;left:50%;transform:translateX(-50%);width:min(720px,72vw);opacity:0;transition:opacity .5s;text-align:center;font-family:Georgia,'Times New Roman',serif;pointer-events:none}
+#lusthBar.on{opacity:1}
+#lusthBar .lbName{font-size:22px;letter-spacing:4px;margin-bottom:7px;color:#ffd0c4;text-shadow:0 0 12px #c01020,0 2px 3px #000}
+#lusthBar .lbTrack{position:relative;height:14px;border:2px solid #a8823a;background:rgba(10,0,2,.75);border-radius:2px;box-shadow:0 0 14px rgba(200,20,30,.5)}
+#lusthBar .lbLag,#lusthBar .lbFill{position:absolute;left:0;top:0;bottom:0;width:100%}
+#lusthBar .lbLag{background:#f0d27a}
+#lusthBar .lbFill{background:linear-gradient(#ff4050,#8a0614)}
 #bossBar .bbName{font-size:20px;letter-spacing:3px;margin-bottom:6px;color:#f3e6c4}
 #bossBar.rage .bbName{color:#ff7a5a}
 #bossBar .bbTrack{position:relative;height:12px;border:2px solid rgba(240,225,190,.8);border-radius:7px;background:rgba(10,10,14,.7);overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,.6)}
@@ -212,7 +219,8 @@ if(!window.THREE) throw new Error('Three.js failed to load (check your connectio
 const V3=THREE.Vector3;
 const WORLD=3200, HALF=1600, N=768, STEP=WORLD/N, W=N+1, WATER=0;
 // Mount Ember: the volcano region (needs heat-resistant gear). R = edge of the hot zone.
-const VOLC={x:600,z:-560,R:430,hot:350,cone:380,crater:85};
+const VOLC={x:600,z:-560,R:430,hot:350,cone:380,crater:85,shaft:58,floor:-150};
+const inShaft=(x,z,pad)=>Math.hypot(x-VOLC.x,z-VOLC.z)<VOLC.shaft+(pad||0);
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const lerp=(a,b,t)=>a+(b-a)*t;
 const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)};
@@ -259,6 +267,8 @@ function volcanoShape(x,z,h){
   }
   const crater=vr<VOLC.crater?Math.pow(1-vr/VOLC.crater,1.4)*125:0;
   h=Math.max(h,cone-crater);
+  // the crater's throat drops away into a sheer shaft: the way down to the Molten Depths
+  if(vr<VOLC.shaft+30){const k2=smooth(VOLC.shaft,VOLC.shaft+30,vr);h=lerp(VOLC.floor,h,Math.pow(k2,0.35))}
   for(const c of SIDE_CONES){const d2=Math.hypot(x-c.x,z-c.z);if(d2<c.r){let hc=12+c.h*Math.pow(1-d2/c.r,1.5)+(ridged(x*0.03,z*0.03,2)-0.5)*4;if(d2<c.cr)hc-=Math.pow(1-d2/c.cr,1.3)*c.cd;h=Math.max(h,hc)}}
   for(const L of LAVA_POOLS){const d2=Math.hypot(x-L.x,z-L.z);if(d2<L.r)h-=7*Math.pow(1-d2/L.r,1.6)}
   return h;
@@ -445,6 +455,7 @@ const water=new THREE.Mesh(new THREE.PlaneGeometry(14000,14000),new THREE.Shader
   fragmentShader:`uniform sampler2D uDetail;uniform float uTime;uniform float uWater;uniform vec3 uSunDir;uniform vec3 uSunCol;uniform vec3 uSkyTop;uniform vec3 uSkyBot;
 uniform vec3 uDeep;uniform vec3 uShallow;uniform vec3 uFogColor;uniform float uFogNear;uniform float uFogFar;varying vec3 vWPos;`+GLSL_HEIGHT+`
 void main(){
+  if(distance(vWPos.xz,vec2(${VOLC.x.toFixed(1)},${VOLC.z.toFixed(1)}))<${(VOLC.shaft+40).toFixed(1)})discard;
   vec2 p=vWPos.xz;vec2 o1=vec2(uTime*0.021,uTime*0.013),o2=vec2(-uTime*0.017,uTime*0.024);
   float wd=length(cameraPosition-vWPos);vec2 pr=mat2(0.8,-0.6,0.6,0.8)*p,pr2=mat2(0.34,0.94,-0.94,0.34)*p;
   vec4 n1=texture2D(uDetail,p*0.023+o1),n2=texture2D(uDetail,pr*0.051+o2),n3=texture2D(uDetail,pr2*0.17-o1*2.3);
@@ -1050,8 +1061,8 @@ const GLIDER=(()=>{
     const tgt=gliding?clamp(-yr*0.38,-0.62,0.62):0;bank+=(tgt-bank)*Math.min(1,dt*2.6);P.glideBank=bank;
     const t=performance.now()*0.001;
     glider.rotation.set(-0.04+Math.sin(t*1.3)*0.025-(Math.hypot(P.vel.x,P.vel.z)-9)*0.006,0,bank+Math.sin(t*0.9)*0.03);
-    if(HERO.ready&&HERO.model)HERO.model.rotation.z=gliding?bank*0.55:HERO.model.rotation.z*0.8;
-    wind(gliding?0.05+0.06*clamp(Math.hypot(P.vel.x,P.vel.z,P.vel.y)/12,0,1.5):0);
+    if(HERO.ready&&HERO.model){HERO.model.rotation.z=gliding?bank*0.55:HERO.model.rotation.z*0.8;HERO.model.rotation.x+=((P.skydive?1.25:0)-HERO.model.rotation.x)*Math.min(1,dt*4)}
+    wind(P.skydive?0.22:gliding?0.05+0.06*clamp(Math.hypot(P.vel.x,P.vel.z,P.vel.y)/12,0,1.5):0);
     if(!glider.visible)return;
     // lines: from every anchor to a junction above each hand, then a riser down to the hand
     findHands();glider.updateMatrixWorld(true);_inv.copy(glider.matrixWorld).invert();
@@ -1258,6 +1269,9 @@ function updatePlayer(dt){
   const sy=Math.sin(cam.yaw),cy=Math.cos(cam.yaw);
   wish.set(-sy*iz+cy*ix,0,-cy*iz-sy*ix);
   const moving=wish.lengthSq()>0.01;if(moving)wish.normalize();
+  if(VOLC.rimY===undefined)VOLC.rimY=terrainH(VOLC.x+VOLC.shaft+30,VOLC.z);
+  const wasSky=P.skydive;P.skydive=!P.inShrine&&P.state==='air'&&!P.jumpSlash&&inShaft(p.x,p.z,-2)&&p.y<VOLC.rimY-2;
+  if(P.skydive&&!wasSky&&!P.skyToast){P.skyToast=true;toast('Skydiving into Mount Ember… steer with WASD',2600)}
   const sprint=keys.ShiftLeft||keys.ShiftRight;
   const can=!P.exhausted&&P.stamina>0;
   let drain=0;
@@ -1269,7 +1283,7 @@ function updatePlayer(dt){
   if(P.state==='climb'){drain=climbUpdate(dt,wish,moving)}
   else{
     const th=terrainH(p.x,p.z);
-    if(!P.inShrine&&P.state!=='swim'&&th<WATER-1.3&&p.y<WATER-0.8){P.state='swim';v.y=0;if(P.jumpSlash){P.jumpSlash=false;P.attackT=0;if(typeof HERO!=='undefined')HERO.lock=null}}
+    if(!P.inShrine&&P.state!=='swim'&&th<WATER-1.3&&p.y<WATER-0.8&&!inShaft(p.x,p.z,40)){P.state='swim';v.y=0;if(P.jumpSlash){P.jumpSlash=false;P.attackT=0;if(typeof HERO!=='undefined')HERO.lock=null}}
     if(P.state==='swim'){
       const fast=sprint&&can&&moving,sp=fast?6:3.2;
       drain=fast?18:(moving?2.5:1.5);
@@ -1301,6 +1315,12 @@ function updatePlayer(dt){
           v.y+=(-(brake?3.3:2.0)-Math.abs(P.glideBank||0)*2.4-v.y)*Math.min(1,dt*2.4);
           drain=5*(typeof ITEMS!=='undefined'?ITEMS.mods.glide():1);
           if(pressed.Space||!can)P.state='air';
+        }else if(P.skydive){
+          // skydiving down Mount Ember's shaft: belly down, steer toward where you want to go
+          const sk=Math.min(1,dt*1.6);
+          v.x+=((moving?wish.x*11:0)-v.x)*sk;v.z+=((moving?wish.z*11:0)-v.z)*sk;
+          v.y+=(-34-v.y)*Math.min(1,dt*0.9);if(moving)P.facing=Math.atan2(wish.x,wish.z);
+          const vr=Math.hypot(p.x-VOLC.x,p.z-VOLC.z),lim=VOLC.shaft-4;if(vr>lim){p.x=VOLC.x+(p.x-VOLC.x)/vr*lim;p.z=VOLC.z+(p.z-VOLC.z)/vr*lim}
         }else{
           const k=(P.jumpSlash||(P.launchT>0&&!grounded))?0:Math.min(1,dt*(grounded?12:2.2));
           const tx=moving?wish.x*speed:(grounded?0:v.x),tz=moving?wish.z*speed:(grounded?0:v.z);
@@ -1374,7 +1394,7 @@ function updateCamera(dt){
   else{const gh=terrainH(camP.x,camP.z)+0.6;if(camP.y<gh)camP.y=gh}
   if(typeof camShake!=='undefined'&&camShake>0){camShake=Math.max(0,camShake-dt);const a=camShake*0.5;camP.x+=(Math.random()-0.5)*a;camP.y+=(Math.random()-0.5)*a;camP.z+=(Math.random()-0.5)*a}
   camera.position.copy(camP);camera.lookAt(camT);
-  const targetFov=P.state==='glide'?72:(Math.hypot(P.vel.x,P.vel.z)>9?69:65);
+  const targetFov=P.skydive?82:P.state==='glide'?72:(Math.hypot(P.vel.x,P.vel.z)>9?69:65);
   camera.fov+=(targetFov-camera.fov)*Math.min(1,dt*3);camera.updateProjectionMatrix();
   sun.position.copy(P.pos).addScaledVector(lightDir,250);sun.target.position.copy(P.pos);
 }
@@ -2555,7 +2575,7 @@ updaters.push(dt=>{
     if(nd<body&&Math.abs(dy)<2){nx=p.x-(p.x-nx)/(nd||1)*body;nz=p.z-(p.z-nz)/(nd||1)*body}
     {const e=0.45;g.position.set(nx,Math.min(terrainH(nx,nz),terrainH(nx+e,nz),terrainH(nx-e,nz),terrainH(nx,nz+e),terrainH(nx,nz-e))+0.02,nz)}
     // player's sword
-    if(P.hitNow&&d<(T.boss?4.6:3.3)&&Math.abs(dy)<2.5&&(-dx*fx-dz*fz)/(d||1)>0.15){damageMonster(mu,(P.hitDmg||1)*ITEMS.mods.dmg(),P.kick?20:8,P.kick?1.1:(ITEMS.mods.stun()?1.0:0.5),p.x,p.z);if(!P.kick&&ITEMS.mods.burn()&&!T.volcano&&!mu.dead){mu.burnT=4;mu.burnAcc=0}}
+    if(P.hitNow&&d<(T.boss?4.6:3.3)&&Math.abs(dy)<2.5&&(-dx*fx-dz*fz)/(d||1)>0.15){lifesteal();damageMonster(mu,(P.hitDmg||1)*ITEMS.mods.dmg(),P.kick?20:8,P.kick?1.1:(ITEMS.mods.stun()?1.0:0.5),p.x,p.z);if(!P.kick&&ITEMS.mods.burn()&&!T.volcano&&!mu.dead){mu.burnT=4;mu.burnAcc=0}}
     if(mu.bar.visible)mu.bar.quaternion.copy(camera.quaternion).premultiply(_barQ.setFromEuler(_barE.set(0,-g.rotation.y,0)));
   }
 });
@@ -2581,6 +2601,7 @@ updaters.push(dt=>{
 // ITEMS & INVENTORY — detailed procedural 3D items, pickups (E), treasure
 // chests, monster loot, and a BotW-style inventory (I / Tab).
 // =====================================================================
+function lifesteal(){if(typeof ITEMS==='undefined')return;const l=ITEMS.mods.lifesteal();if(l>0&&P.hearts<P.maxHearts){P.hearts=Math.min(P.maxHearts,P.hearts+l);renderHearts()}}
 const ITEMS=(()=>{
   const TAU=Math.PI*2,V=(x,y,z)=>new V3(x,y,z);
   const rI=mulberry32(2024);
@@ -2782,6 +2803,7 @@ const ITEMS=(()=>{
     iron:{main:M.iron,trim:M.darkIron,accent:M.leather},
     royal:{main:M.silver,trim:M.gold,accent:royalBlue},
     magma:{main:std(0x1c1816,0.45,0.48),trim:std(0x3a1004,0,0.5,{emissive:0xff5a10,emissiveIntensity:1.5}),accent:std(0x5a1a0a,0,0.8)},
+    blood:{main:std(0x1a0d12,0.55,0.38),trim:std(0x4a0612,0.3,0.4,{emissive:0xd0102a,emissiveIntensity:1.3}),accent:std(0x24161a,0.2,0.7)},
     flame:{main:std(0x2b2523,0.35,0.55),trim:std(0xc8642a,0.6,0.4,{emissive:0x7a2a08,emissiveIntensity:0.7}),accent:std(0x7a1f12,0,0.8)},
   };
   // every builder works in a "body frame": x = right, y = up, z = forward, units = the model's own units.
@@ -2872,8 +2894,9 @@ const ITEMS=(()=>{
     ['flame_hood','Flamebreaker Helm','head','flame',2,'Volcanic glass and fire-salamander hide. Turns Mount Ember\'s heat aside.'],
     ['flame_mantle','Flamebreaker Armor','body','flame',3,'Layered obsidian scales over heat-proof cloth. The heart of the Flamebreaker set.'],
     ['flame_boots','Flamebreaker Boots','legs','flame',2,'Thick-soled boots that will not melt on hot rock.'],
+    ['bloodmoon_mantle','Bloodmoon Mantle','body','blood',10,'Lusth\'s own armor, black steel veined with blood-red fire. The Depths cannot burn whoever wears it.'],
   ];
-  for(const [id,name,slot,set,dv,desc] of ARMOR_ITEMS)def(id,{name,tab:'armor',slot,set,def:dv,desc,effect:set==='flame'?'Heat resistance':set==='magma'?'Heat resistance · Magma Maw trophy':undefined,model:armorModel(slot,set)});
+  for(const [id,name,slot,set,dv,desc] of ARMOR_ITEMS)def(id,{name,tab:'armor',slot,set,def:dv,desc,effect:set==='flame'?'Heat resistance':set==='magma'?'Heat resistance · Magma Maw trophy':set==='blood'?'Total heat immunity on its own · Lusth\'s trophy':undefined,model:armorModel(slot,set)});
   const magmaBlade=std(0x2a0c04,0.2,0.35,{emissive:0xff5a10,emissiveIntensity:1.2,flatShading:true}),obsid=std(0x15110f,0.5,0.3,{flatShading:true});
   def('magma_cleaver',{name:'Magma Cleaver',tab:'weapons',atk:28,burn:true,desc:'A slab of living lava, forged in a Magma Maw\'s gullet. It never cools.',effect:'Sets foes on fire',
     model:()=>swordModel({len:1.06,w:0.05,t:0.012,guardY:0.09,gw:0.17,gr:0.012,gripLen:0.2,guardMat:obsid,curvedGuard:true,bladeMat:magmaBlade,gemPommel:0xff5a10})});
@@ -2886,6 +2909,9 @@ const ITEMS=(()=>{
     const core=mesh(new THREE.OctahedronGeometry(0.05,0),magmaBlade,[0,0,0.04]);g.add(core);
     for(const a of[0,2.1,4.2]){const sp=mesh(new THREE.BoxGeometry(0.012,0.16,0.01),magmaBlade,[Math.sin(a)*0.18,Math.cos(a)*0.18,0.035]);sp.rotation.z=-a;g.add(sp)}
     return g}});
+  const eclipseBlade=std(0x14060a,0.6,0.25,{emissive:0xc0102a,emissiveIntensity:1.5,flatShading:true}),eclipseGold=std(0x2a0c10,0.9,0.3,{emissive:0x400008,emissiveIntensity:0.6});
+  def('eclipse_blade',{name:'Eclipse Blade',tab:'weapons',atk:42,burn:true,lifesteal:0.25,desc:'The Vampire Lord\'s greatsword. Its edge drinks the life of whatever it cuts.',effect:'Sets foes on fire · each hit heals ¼ heart',
+    model:()=>swordModel({len:1.18,w:0.058,t:0.013,guardY:0.1,gw:0.22,gr:0.014,gripLen:0.22,guardMat:eclipseGold,curvedGuard:true,bladeMat:eclipseBlade,gemPommel:0xff1030})});
   def('fireproof_elixir',{name:'Fireproof Elixir',tab:'food',desc:'Bitter and smoky. Your skin feels cool as river stone.',effect:'Immune to volcanic heat for 3 minutes',use:()=>buff('fireproof',180),model:()=>mPotion(0xff6a1a,'#c0400e')});
   const TABS=[['weapons','Weapons'],['shields','Shields'],['armor','Armor'],['materials','Materials'],['food','Food']];
   // ---------- inventory state ----------
@@ -2899,6 +2925,7 @@ const ITEMS=(()=>{
     dmg:()=>((D[S.eq.weapon]||D.paladin_sword).atk||10)/10,
     stun:()=>!!(D[S.eq.weapon]||{}).stun,
     burn:()=>!!(D[S.eq.weapon]||{}).burn,
+    lifesteal:()=>(D[S.eq.weapon]||{}).lifesteal||0,
     blockCost:()=>Math.round(144/((D[S.eq.shield]||D.paladin_shield).guard||12)),
     armor:()=>(has('ring_fort')?0.75:1)/(1+0.07*armorTotal()),
     speed:()=>(has('amulet_swift')?1.12:1)*(S.buffs.swift>0?1.25:1),
@@ -3247,6 +3274,7 @@ const DUNGEON=(()=>{
   }
   const M={
     floor:new THREE.MeshStandardMaterial({map:tileTex('#4b5562','#2a3038','rgba(255,170,80,.35)'),roughness:0.85,metalness:0.1}),
+    lavaWall:new THREE.MeshStandardMaterial({map:SHRINE_TEX.darkStone.map,bumpMap:SHRINE_TEX.darkStone.bump,bumpScale:0.05,roughness:0.9,metalness:0.05,color:0x9a6650}),
     wall:new THREE.MeshStandardMaterial({map:SHRINE_TEX.darkStone.map,bumpMap:SHRINE_TEX.darkStone.bump,bumpScale:0.04,roughness:0.88,metalness:0.05,color:0xb8c0cc}),
     dark:new THREE.MeshStandardMaterial({color:0x1d2128,roughness:0.9}),
     block:new THREE.MeshStandardMaterial({map:tileTex('#6b6258','#3a342d','rgba(255,170,80,.6)'),roughness:0.8}),
@@ -3269,13 +3297,13 @@ const DUNGEON=(()=>{
   const titleEl=document.createElement('div');titleEl.id='shrineTitle';document.getElementById('hud').appendChild(titleEl);
   let chestsOpened=[];try{chestsOpened=JSON.parse(localStorage.getItem('wildlands-shrine-chests-v2')||'[]')}catch(e){}
   const NAME_A=['Ka','Mo','Ta','Ree','Sha','Ja','Oh','Kee','Ya','Mi','Do','Lo'],NAME_B=['oh','na','mo\'sa','dah','vay','kahm','toh','rah','ken','ni','go','sel'];
-  const PUZ={block:'Weight of Stone',crystal:'Crystal Lights',platform:'Drifting Stones',glide:'Swift Descent',combat:'Trial of Strength',blades:'Whirling Blades',ascent:'Rising Pillars',memory:'Echoing Crystals'};
+  const PUZ={block:'Weight of Stone',crystal:'Crystal Lights',platform:'Drifting Stones',glide:'Swift Descent',combat:'Trial of Strength',blades:'Whirling Blades',ascent:'Rising Pillars',memory:'Echoing Crystals',landing:'The Descent',lavabridge:'Bridges of Fire',eruption:'The Eruption',boss:'Throne of Lusth'};
   // every shrine has its own mix; shrines 5-12 have three puzzle rooms, and half of them end in a fight
   const PLAN=[['block','combat'],['crystal','blades'],['memory','platform'],['ascent','glide'],
               ['combat','crystal','platform'],['blades','memory','block'],['glide','ascent','combat'],['platform','blades','crystal'],
               ['memory','combat','glide'],['block','ascent','blades'],['crystal','platform','combat'],['ascent','memory','combat']];
-  const ROOMLEN={crystal:22,glide:32,combat:26,blades:28,ascent:24,memory:22},ROOMH={glide:11,ascent:12};
-  function shrineName(s){return NAME_A[s.i%NAME_A.length]+(NAME_B[(s.i*7+3)%NAME_B.length])+' Shrine'}
+  const ROOMLEN={crystal:22,glide:32,combat:26,blades:28,ascent:24,memory:22,landing:34,lavabridge:40,eruption:30,boss:46},ROOMH={glide:11,ascent:12,landing:40,lavabridge:12,eruption:14,boss:22},ROOMW={landing:30,eruption:26,boss:46};
+  function shrineName(s){if(s.depths)return 'The Molten Depths';return NAME_A[s.i%NAME_A.length]+(NAME_B[(s.i*7+3)%NAME_B.length])+' Shrine'}
   // ---------- outdoor lift pads on every shrine ----------
   const padGeo=new THREE.CylinderGeometry(1.0,1.0,0.14,32),ringGeo=new THREE.TorusGeometry(1.05,0.06,6,40);ringGeo.rotateX(Math.PI/2);
   for(const s of shrines){
@@ -3292,7 +3320,8 @@ const DUNGEON=(()=>{
     const runeCol=s.done?ORB:EMB;
     const bandM=new THREE.MeshStandardMaterial({map:SHRINE_TEX.band.map,emissiveMap:SHRINE_TEX.band.emit,emissive:runeCol,emissiveIntensity:1.7,roughness:0.8});
     const sealM=new THREE.MeshStandardMaterial({map:SHRINE_TEX.seal.map,emissiveMap:SHRINE_TEX.seal.emit,emissive:runeCol,emissiveIntensity:1.3,roughness:0.8});
-    const ceil=[];const d={s,O,root,solids,ceil,parts,t:0,check:new V3(),pads:{},solvedRooms:0,orbTaken:s.done,chest:null,altar:null,timer:null};
+    const savedWall=M.wall;if(s.depths)M.wall=M.lavaWall;
+    const ceil=[];const d={s,O,root,solids,ceil,parts,lavaPools:[],t:0,check:new V3(),pads:{},solvedRooms:0,orbTaken:s.done,chest:null,altar:null,timer:null};
     function solid(x0,y0,z0,x1,y1,z1,mat,o){
       const w=x1-x0,h=y1-y0,dd=z1-z0,m=new THREE.Mesh(boxGeo(w,h,dd),mat);
       m.position.set((x0+x1)/2,(y0+y1)/2,(z0+z1)/2);m.receiveShadow=false;m.castShadow=false;root.add(m);
@@ -3300,6 +3329,7 @@ const DUNGEON=(()=>{
       if(!(o&&o.ghost))solids.push(b);else ceil.push(b);return b;
     }
     function deco(geo,mat,x,y,z){const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);root.add(m);return m}
+    function lavaPool(x,z,r){const m=new THREE.Mesh(new THREE.CircleGeometry(r,32),VOLCANO.lavaMat);m.rotation.x=-Math.PI/2;m.position.set(x,0.03,z);root.add(m);d.lavaPools.push({x:O.x+x,z:O.z+z,r,cd:0})}
     function light(x,y,z,col,int,dist){if(lights>=7)return;lights++;const l=new THREE.PointLight(col,int,dist||26,1.6);l.position.set(x,y,z);root.add(l)}
     function sconce(x,z,h,side){deco(new THREE.BoxGeometry(0.25,0.7,0.25),M.orange,x,h,z);}
     // a room: floor (optional), side walls, end walls with 3 m doorways, ceiling, glowing trim
@@ -3307,6 +3337,7 @@ const DUNGEON=(()=>{
       o=o||{};const hw=w/2,T=1;
       const fy=o.noFloor?-18:-1;   // rooms with a chasm get walls that go all the way down
       if(!o.noFloor)solid(-hw,-1,z0,hw,0,z1,M.floor);
+      else if(o.lava){const lp=new THREE.Mesh(new THREE.PlaneGeometry(w,z1-z0),VOLCANO.lavaMat);lp.rotation.x=-Math.PI/2;lp.position.set(0,-0.8,(z0+z1)/2);root.add(lp);solid(-hw,-19,z0,hw,-18,z1,M.dark,{ghost:true})}
       else solid(-hw,-19,z0,hw,-18,z1,M.dark,{ghost:true});
       solid(-hw-T,fy,z0,-hw,h,z1,M.wall);solid(hw,fy,z0,hw+T,h,z1,M.wall);
       solid(-hw-T,h,z0-T,hw+T,h+T,z1+T,M.wall,{ghost:true});
@@ -3338,28 +3369,32 @@ const DUNGEON=(()=>{
       if(startOpen){g.open=1;g.want=1;g.y0-=4.1;g.y1-=4.1;g.mesh.position.y-=4.1;g.glyph.position.y-=4.1}
       return g;
     }
-    // ---- entry hall with the lift ----
+    // ---- entry hall with the lift (the Molten Depths start in their landing cavern instead) ----
+    if(!s.depths){
     room(0,12,12,7,{closedBack:true});
     const liftIn=solid(-1.1,0,2.0,1.1,0.12,4.2,M.blue,{lift:true});liftIn.cx=0;liftIn.cz=3.1;
     deco(new THREE.BoxGeometry(2.6,0.05,2.6),M.dark,0,0.01,3.1);
     {const sl=new THREE.Mesh(new THREE.CircleGeometry(2.7,48),sealM);sl.rotation.x=-Math.PI/2;sl.position.set(0,0.012,8);root.add(sl)}
     light(0,5.5,6,0xffc89a,1.6,22);
     d.pads.entry=liftIn;d.check.set(O.x,O.y+0.2,O.z+6);
+    }
     // ---- puzzle rooms ----
-    const plan=PLAN[s.i%PLAN.length],hard=s.i>=6;
-    let z=12;
-    corridor(z,z+3,false);z+=3;
+    const plan=s.plan||PLAN[s.i%PLAN.length],hard=s.depths||s.i>=6;
+    let z=s.depths?0:12;
+    if(!s.depths){corridor(z,z+3,false);z+=3;}
     const rooms=[];
     for(let r=0;r<plan.length;r++){
-      const kind=plan[r],len=ROOMLEN[kind]||26,z0=z,z1=z+len;
-      room(z0,z1,20,ROOMH[kind]||9,{noFloor:kind==='platform'||kind==='glide'});
-      const gate=corridor(z1,z1+3,true);
+      const kind=plan[r],len=ROOMLEN[kind]||26,z0=z,z1=z+len,last=r===plan.length-1;
+      room(z0,z1,ROOMW[kind]||20,ROOMH[kind]||9,{noFloor:kind==='platform'||kind==='glide'||kind==='lavabridge'||(s.depths&&kind==='ascent'),lava:s.depths,closedBack:s.depths&&r===0,closedFront:s.depths&&last});
+      const gate=s.depths&&last?null:corridor(z1,z1+3,true);
       const R={kind,z0,z1,gate,solved:false,check:new V3(O.x,O.y+0.2,O.z+z0+2)};
-      light(0,(ROOMH[kind]||9)-1.5,z0+len/2,kind==='crystal'||kind==='memory'?0xa8e6ff:kind==='combat'?0xffb08a:0xffd2a8,2.2,34);
-      PUZZLES[kind](d,R,{solid,deco,light,gateOpen,makeGate,hard,O,root});
+      light(0,(ROOMH[kind]||9)-1.5,z0+len/2,s.depths?0xff8a4a:kind==='crystal'||kind==='memory'?0xa8e6ff:kind==='combat'?0xffb08a:0xffd2a8,s.depths?2.6:2.2,s.depths?52:34);
+      PUZZLES[kind](d,R,{solid,deco,light,gateOpen,makeGate,lavaPool,hard,O,root,lava:s.depths});
       rooms.push(R);z=z1+3;
     }
     d.rooms=rooms;
+    if(s.depths){D_restore();return d}
+    function D_restore(){M.wall=savedWall;d.allSolidsReady=true}
     // ---- reward room: chest + altar + exit lift ----
     const az0=z,az1=z+16;
     room(az0,az1,14,8,{closedFront:true});
@@ -3384,7 +3419,7 @@ const DUNGEON=(()=>{
       d.chest={x:O.x-4.6,z:O.z+az0+5,y:O.y,lidP,open:false,t:0};
     }
     d.rooms.push({kind:'reward',z0:az0,z1:az1,check:new V3(O.x,O.y+0.2,O.z+az0+2),solved:true});
-    return d;
+    D_restore();return d;
   }
   // ---------- puzzles ----------
   const PUZZLES={
@@ -3488,12 +3523,88 @@ const DUNGEON=(()=>{
           else if(left<=0){left=0;d.timer=null;plate.material=M.orange;k.gateOpen(R.gate,false);toast('The door closed — try again',1600)}}
       };
     },
-  // ---------- Trial of Strength: the door seals, enemies rise from the floor, beat them all ----------
+  // ================= THE MOLTEN DEPTHS (under Mount Ember) =================
+    // landing cavern: you fall in from the shaft; hot air rising from the lava slows you down
+    landing(d,R,k){
+      const W=30;
+      for(const sx of[-1,1]){k.lavaPool(sx*11,R.z0+12,5.5);k.lavaPool(sx*10,R.z0+25,4.5)}
+      const lift=k.solid(-1.1,0,R.z0+3,1.1,0.12,R.z0+5.2,M.blue,{lift:true});lift.cx=0;lift.cz=R.z0+4.1;d.pads.entry=lift;
+      d.check.set(k.O.x,k.O.y+0.2,k.O.z+R.z0+10);
+      const embers=new THREE.Points(new THREE.BufferGeometry(),new THREE.PointsMaterial({color:0xffa040,size:0.35,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}));
+      const ep=new Float32Array(240*3);for(let i=0;i<240;i++){ep[i*3]=(Math.random()-0.5)*26;ep[i*3+1]=Math.random()*36;ep[i*3+2]=R.z0+2+Math.random()*(R.z1-R.z0-4)}
+      embers.geometry.setAttribute('position',new THREE.BufferAttribute(ep,3));k.root.add(embers);
+      R.update=(dt)=>{
+        const lz=P.pos.z-k.O.z;
+        if(lz<R.z1&&P.state==='air'&&P.pos.y>k.O.y+0.5)P.vel.y=Math.max(P.vel.y,-6.5);   // the updraft
+        for(let i=0;i<240;i++){ep[i*3+1]+=dt*(3+(i%7));if(ep[i*3+1]>38)ep[i*3+1]=0}embers.geometry.attributes.position.needsUpdate=true;
+        if(!R.solved&&lz>R.z1-3)R.solved=true;
+      };
+    },
+    // narrow zig-zag bridges over a lava lake, with fire jets that can blast you off
+    lavabridge(d,R,k){
+      k.solid(-10,-1,R.z0,10,0,R.z0+3,M.floor);k.solid(-10,-1,R.z1-3,10,0,R.z1,M.floor);
+      const Z=R.z0,w=1.15,seg=(x0,z0,x1,z1)=>k.solid(Math.min(x0,x1)-w,-1.2,Math.min(z0,z1)-w,Math.max(x0,x1)+w,0,Math.max(z0,z1)+w,M.block);
+      const path=[[0,Z+3],[0,Z+9],[-6,Z+9],[-6,Z+17],[5,Z+17],[5,Z+26],[-3,Z+26],[-3,Z+33],[0,Z+33],[0,R.z1-3]];
+      for(let i=0;i<path.length-1;i++)seg(path[i][0],path[i][1],path[i+1][0],path[i+1][1]);
+      const jets=[[-6,Z+13],[0,Z+17],[5,Z+21],[1,Z+26],[-3,Z+30]].map(([x,z],i)=>{
+        k.deco(new THREE.BoxGeometry(1.0,0.12,1.0),M.dark,x,0.06,z);const vent=k.deco(new THREE.BoxGeometry(0.6,0.08,0.6),M.orange,x,0.13,z);
+        const col=new THREE.Mesh(new THREE.CylinderGeometry(0.55,0.9,5.5,12,1,true),new THREE.MeshBasicMaterial({color:0xff7a20,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
+        col.position.set(x,2.8,z);k.root.add(col);return{x:k.O.x+x,z:k.O.z+z,vent,col,ph:i*0.7,hitCD:0}});
+      R.update=(dt)=>{
+        const lz=P.pos.z-k.O.z,feet=P.pos.y-k.O.y;
+        for(const J of jets){const c=(d.t*0.42+J.ph)%1,warn=c>0.45&&c<0.62,on=c>=0.62&&c<0.86;J.hitCD=Math.max(0,J.hitCD-dt);
+          J.vent.material=warn||on?M.orange:M.dark;J.vent.scale.setScalar(warn?1+Math.sin(d.t*40)*0.25:1);
+          J.col.material.opacity=on?0.75+Math.sin(d.t*30)*0.15:warn?0.08:0;J.col.scale.set(1,on?1:0.2,1);
+          if(on&&J.hitCD<=0&&Math.hypot(P.pos.x-J.x,P.pos.z-J.z)<1.3&&feet<5){J.hitCD=1;P.invuln=0;hurt(2,J.x,J.z);const a=Math.random()*Math.PI*2;P.vel.set(Math.cos(a)*6,9,Math.sin(a)*6);P.state='air';if(typeof VOLCANO!=='undefined')VOLCANO.ignite(2)}}
+        if(!R.solved&&lz>R.z1-2.5&&P.state==='ground'){R.solved=true;k.gateOpen(R.gate,true)}
+      };
+    },
+    // the eruption hall: geysers burst from the floor; survive until the door unseals
+    eruption(d,R,k){
+      const W=26,TIME=k.hard?32:28,geys=[];let started=false,left=TIME;const foes=[];R.foes=foes;
+      const seal=k.makeGate(R.z0-0.35,true);
+      const discM=new THREE.MeshBasicMaterial({color:0xff6a10,transparent:true,opacity:0.5,depthWrite:false}),colM=new THREE.MeshBasicMaterial({color:0xffa030,transparent:true,opacity:0.85,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide});
+      function geyser(x,z){const disc=new THREE.Mesh(new THREE.CircleGeometry(2.3,24),discM.clone());disc.rotation.x=-Math.PI/2;disc.position.set(x-k.O.x,0.03,z-k.O.z);k.root.add(disc);
+        const col=new THREE.Mesh(new THREE.CylinderGeometry(1.6,2.2,14,14,1,true),colM.clone());col.position.set(x-k.O.x,7,z-k.O.z);col.visible=false;k.root.add(col);geys.push({x,z,disc,col,t:0,hit:false})}
+      R.update=(dt)=>{
+        const lz=P.pos.z-k.O.z;
+        if(!started&&lz>R.z0+3){started=true;k.gateOpen(seal,false,true);toast('The floor trembles… survive!',1800);sfx('slam');foes.push(spawnFoe(d,'maw',k.O.x,k.O.z+R.z1-8,R))}
+        for(const f of foes)updateFoe(d,f,dt,R,k);
+        if(started&&!R.solved){left-=dt;d.timer=left;
+          if(Math.random()<dt*(k.hard?1.7:1.4)){const near=Math.random()<0.55,x=near?P.pos.x+(Math.random()-0.5)*3:k.O.x+(Math.random()-0.5)*(W-4),z=near?P.pos.z+(Math.random()-0.5)*3:k.O.z+R.z0+3+Math.random()*(R.z1-R.z0-6);geyser(clamp(x,k.O.x-12,k.O.x+12),clamp(z,k.O.z+R.z0+2,k.O.z+R.z1-2))}
+          if(left<=0){R.solved=true;d.timer=null;k.gateOpen(R.gate,true);k.gateOpen(seal,true);sfx('tower');toast('The eruption subsides',1600)}}
+        for(let i=geys.length-1;i>=0;i--){const g=geys[i];g.t+=dt;
+          if(g.t<1.15){g.disc.material.opacity=0.25+0.45*Math.abs(Math.sin(g.t*14))}
+          else{g.col.visible=true;g.disc.material.opacity=0.8;g.col.scale.set(1,Math.min(1,(g.t-1.15)*6),1);
+            if(!g.hit&&Math.hypot(P.pos.x-g.x,P.pos.z-g.z)<2.3&&P.pos.y-k.O.y<10){g.hit=true;P.invuln=0;hurt(3);launchPlayer(g.x+0.01,g.z,4,16);if(typeof VOLCANO!=='undefined')VOLCANO.ignite(3)}}
+          if(g.t>2.2){k.root.remove(g.disc);k.root.remove(g.col);geys.splice(i,1)}}
+      };
+    },
+    // the throne of Lusth, the Vampire Lord: a huge arena with lava pools in the corners
+    boss(d,R,k){
+      const W=46;
+      for(const [sx,sz] of[[-1,0],[1,0],[-1,1],[1,1]])k.lavaPool(sx*17,R.z0+(sz?R.z1-R.z0-8:8),4.5);
+      for(const sx of[-1,1])for(let j=0;j<3;j++){const z=R.z0+10+j*12;k.solid(sx*21-1,0,z-1,sx*21+1,20,z+1,M.wall);k.deco(new THREE.BoxGeometry(0.25,1.4,0.25),M.orange,sx*19.9,3.5,z)}
+      const seal=k.makeGate(R.z0-0.35,true);
+      const lift=k.solid(-1.2,0,R.z1-5,1.2,0.12,R.z1-2.6,M.dark,{lift:true});lift.cx=0;lift.cz=R.z1-3.8;d.pads.exit=lift;
+      d.altar={x:1e9,z:1e9,y:0,orb:{visible:false,rotation:{},position:{}}};d.orbTaken=false;
+      const beaten=DEPTHS_BEATEN();
+      if(beaten){d.orbTaken=true;lift.mesh.material=M.blue;R.solved=true;R.update=()=>{};return}
+      let boss=null,started=false;const foes=[];R.foes=foes;
+      R.update=(dt)=>{
+        const lz=P.pos.z-k.O.z;
+        if(!started&&lz>R.z0+6&&LUSTH.src){started=true;k.gateOpen(seal,false,true);boss=spawnLusth(d,R,k,foes);R.boss=boss;}
+        if(boss)updateLusth(d,boss,dt,R,k,foes);
+        for(const f of foes)updateFoe(d,f,dt,R,k);
+        if(boss&&boss.dead&&boss.t>2.5&&!R.solved){R.solved=true;k.gateOpen(seal,true);bossChest(d,k,R);d.orbTaken=true;lift.mesh.material=M.blue}
+      };
+    },
+    // ---------- Trial of Strength: the door seals, enemies rise from the floor, beat them all ----------
     combat(d,R,k){
       const s=d.s,i=s.i;
       // which foes: early shrines get zombies, later ones mutants, the last one a Warrok
       const WAVES={0:[['zombie',3]],4:[['mutant',2]],6:[['zombie',4]],8:[['mutant',2],['zombie',2]],10:[['mutant',3]],11:[['warrok',1]]};
-      const wave=(WAVES[i]||[[k.hard?'mutant':'zombie',k.hard?3:3]]);
+      const wave=(s.waves&&s.waves[(d.cN=(d.cN||0)+1)-1])||(WAVES[i]||[[k.hard?'mutant':'zombie',3]]);
       for(const [px,pz] of[[-5,7],[5,7],[-5,R.z1-R.z0-7],[5,R.z1-R.z0-7]]){k.solid(px-0.7,0,R.z0+pz-0.7,px+0.7,8.6,R.z0+pz+0.7,M.wall);k.deco(new THREE.BoxGeometry(0.2,1.0,0.2),M.orange,px,2.4,R.z0+pz-0.72)}
       const seal=k.makeGate(R.z0-0.35,true);   // portcullis at the entrance, starts open
       let started=false;const foes=[];R.foes=foes;
@@ -3542,6 +3653,7 @@ const DUNGEON=(()=>{
     // ---------- Rising Pillars: ride the pillars up to the ledge, strike the switch ----------
     ascent(d,R,k){
       const LH=7,plats=[],len=R.z1-R.z0;
+      if(k.lava){k.solid(-10,-1,R.z0,10,0,R.z0+3,M.floor);k.solid(-10,-1,R.z1-4.2,10,0,R.z1,M.floor)}
       k.solid(-10,LH-0.6,R.z1-4.2,10,LH,R.z1-0.6,M.floor);                    // high ledge across the back
       k.deco(new THREE.BoxGeometry(20,0.12,0.12),M.orange,0,LH+0.06,R.z1-4.25);
       const steps=k.hard?6:5;
@@ -3587,6 +3699,127 @@ const DUNGEON=(()=>{
       };
     },
   };
+  // ================= LUSTH, THE VAMPIRE LORD (final boss) =================
+  const LUSTH={src:null,clips:{},H:7.2};
+  (function(){const ok=g=>{LUSTH.src=g.scene;for(const c of g.animations)LUSTH.clips[c.name]=c;g.scene.traverse(o=>{if(o.isMesh)[].concat(o.material).forEach(m=>{m.roughness=0.55;m.metalness=0.1;if(m.color)m.color.setScalar(1.15)})})};
+    new THREE.GLTFLoader().load('models/lusth.glb',ok,undefined,()=>new THREE.GLTFLoader().load('models/lusth.json',ok,undefined,e=>console.warn('Lusth not loaded',e)))})();
+  const DEPTHS_KEY='wildlands-depths-v1';
+  function DEPTHS_BEATEN(){try{return localStorage.getItem(DEPTHS_KEY)==='1'}catch(e){return false}}
+  // his capoeira, timed to when the foot is furthest out (measured from the animations)
+  const KICK={
+    armada:{hit:1.17,end:1.63,reach:6.2,arc:-1,dmg:4,launch:[18,10]},          // spinning kick, all round
+    meialua:{hit:1.37,end:1.7,reach:6.6,arc:-0.3,dmg:4,launch:[20,9]},         // crescent kick, wide sweep
+    martelo:{hit:0.5,end:1.3,reach:6.3,arc:0.35,dmg:5,launch:[22,10]},          // roundhouse, quick
+    bencao:{hit:0.63,end:1.37,reach:7.0,arc:0.5,dmg:4,launch:[34,12]},          // push kick: sends you flying
+    rasteira:{hit:0.7,end:1.87,reach:7.4,arc:-1,dmg:4,low:true,launch:[14,7]},  // sweep: jump over it
+    chapa:{hit:2.2,end:3.0,reach:7.0,arc:0.2,dmg:6,launch:[30,15],minPhase:2},  // spinning back kick
+  };
+  const bar=document.createElement('div');bar.id='lusthBar';bar.innerHTML='<div class="lbName">Lusth, the Vampire Lord</div><div class="lbTrack"><div class="lbLag"></div><div class="lbFill"></div></div>';document.getElementById('hud').appendChild(bar);
+  function spawnLusth(d,R,k,foes){
+    if(!LUSTH.src){toast('The throne is empty… (boss model still loading)',2000);return null}
+    const model=THREE.SkeletonUtils.clone(LUSTH.src);const bb=new THREE.Box3().setFromObject(model);model.scale.setScalar(LUSTH.H/(bb.max.y-bb.min.y));
+    const mats=[];model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.frustumCulled=false;o.material=[].concat(o.material).map(m=>{const c=m.clone();mats.push(c);return c});if(o.material.length===1)o.material=o.material[0]}});
+    const g=new THREE.Group();g.add(model);d.root.add(g);
+    const mixer=new THREE.AnimationMixer(model),acts={};for(const n in LUSTH.clips){const a=mixer.clipAction(LUSTH.clips[n]);if(!['idle','walk','side','back'].includes(n)){a.setLoop(THREE.LoopOnce,1);a.clampWhenFinished=true}acts[n]=a}
+    const B={g,model,mixer,acts,mats,hp:320,max:320,phase:1,state:'intro',t:0,x:k.O.x,z:k.O.z+R.z0+26,cd:1.2,auCD:5,dodgeCD:2,poise:10,flash:0,geyT:2,rings:[],geys:[],cur:null,curName:'',lag:1,dead:false};
+    g.position.set(B.x-k.O.x,0,B.z-k.O.z);g.rotation.y=Math.PI;
+    playB(B,'taunt',1);sfx('broar');toast('Lusth, the Vampire Lord',2600);bar.classList.add('on');if(typeof camShake!=='undefined')camShake=0.6;
+    return B;
+  }
+  function playB(B,n,ts,fade){const a=B.acts[n];if(!a)return;if(B.curName===n&&['idle','walk','side','back'].includes(n)){a.timeScale=ts||1;return}
+    a.reset();a.enabled=true;a.setEffectiveWeight(1);a.timeScale=ts||1;a.play();if(B.cur&&B.cur!==a)a.crossFadeFrom(B.cur,fade||0.2,false);B.cur=a;B.curName=n}
+  const ringM=new THREE.MeshBasicMaterial({color:0xff6a10,transparent:true,opacity:0.85,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide});
+  function fireRing(d,B){const m=new THREE.Mesh(new THREE.TorusGeometry(1,0.35,6,48),ringM.clone());m.rotation.x=Math.PI/2;m.position.set(B.x-d.O.x,0.4,B.z-d.O.z);d.root.add(m);B.rings.push({m,r:1.5,hit:false})}
+  function updateLusth(d,B,dt,R,k,foes){
+    B.t+=dt;
+    if(B.dead){if(B.rag){if(B.t>6)for(const q of B.rag.P)q.y-=dt*0.4;B.rag.step(dt)}else if(B.t<3){B.g.rotation.x=Math.min(1.5,B.t);}bar.classList.toggle('on',B.t<3);return}
+    B.mixer.update(dt);
+    const sp=[1,1.2,1.38][B.phase-1],dx=P.pos.x-B.x,dz=P.pos.z-B.z,dist=Math.hypot(dx,dz),toP=Math.atan2(dx,dz),feet=P.pos.y-d.O.y;
+    B.cd=Math.max(0,B.cd-dt);B.auCD=Math.max(0,B.auCD-dt);B.dodgeCD=Math.max(0,B.dodgeCD-dt);
+    // hit flash
+    if(B.flash>0){B.flash-=dt;for(const m of B.mats)m.emissive&&m.emissive.setRGB(B.flash*4,B.flash*0.5,0)}else if(B.phase>1){const k2=0.08+0.06*Math.sin(B.t*6);for(const m of B.mats)m.emissive&&m.emissive.setRGB(k2*(B.phase-1),0,0)}
+    // being hit (he dodges a lot of attacks)
+    if(P.hitNow&&B.state!=='intro'&&B.state!=='dodge'&&dist<5.4&&Math.abs(feet)<4&&(-dx*Math.sin(P.facing)-dz*Math.cos(P.facing))/(dist||1)<-0.1){
+      if(B.dodgeCD<=0&&B.state!=='attack'&&B.state!=='stagger'&&Math.random()<[0.3,0.4,0.5][B.phase-1]){B.state='dodge';B.t2=0;B.dodgeCD=2.6;B.dodgeDir=Math.random()<0.5?-1:1;playB(B,'dodge',1.25*sp,0.1)}
+      else{
+        const dmg=(window.DEV&&DEV.onehit)?999:(P.hitDmg||1)*ITEMS.mods.dmg();B.hp-=dmg;B.flash=0.12;sfx('hit');if(typeof lifesteal==='function')lifesteal();
+        if(!P.kick&&ITEMS.mods.burn())B.burnT=3;
+        B.poise-=P.kick?2:1;if(B.poise<=0&&B.state!=='attack'){B.poise=10+B.phase*2;B.state='stagger';B.t2=0;playB(B,'idle',0.6);toast('Lusth staggers!',900)}
+      }
+    }
+    if(B.burnT>0){B.burnT-=dt;B.burnAcc=(B.burnAcc||0)+dt;if(B.burnAcc>=1){B.burnAcc=0;B.hp-=1}}
+    // phases
+    if(B.phase===1&&B.hp<B.max*0.6){B.phase=2;B.state='roar';B.t2=0;playB(B,'taunt',1.4);sfx('broar');toast('Lusth is enraged!',1800);if(typeof camShake!=='undefined')camShake=0.8}
+    if(B.phase===2&&B.hp<B.max*0.3){B.phase=3;B.state='roar';B.t2=0;playB(B,'taunt',1.6);sfx('broar');toast('The depths answer his call!',2000);if(typeof camShake!=='undefined')camShake=1;
+      for(const sx of[-1,1])foes.push(spawnFoe(d,'maw',k.O.x+sx*14,k.O.z+R.z0+30,R))}
+    if(B.hp<=0){B.dead=true;B.t=0;sfx('mdie');if(typeof camShake!=='undefined')camShake=1.2;toast('★ Lusth, the Vampire Lord, is defeated! ★',4000);
+      const h=10,imp=new V3(-dx/(dist||1)*h,6,-dz/(dist||1)*h);B.mixer.update(0);B.rag=RAGDOLL.make(B.model,imp,2,()=>d.O.y);
+      try{localStorage.setItem(DEPTHS_KEY,'1')}catch(e){}for(const r of B.rings)d.root.remove(r.m);B.rings.length=0;return}
+    let face=null,mv=0,side=0;
+    if(B.state==='intro'||B.state==='roar'){B.t2=(B.t2||0)+dt;face=toP;if(B.t2>(B.state==='intro'?3.2:2.2)/sp||(B.state==='intro'&&B.t>3.2)){B.state='move';B.t2=0}}
+    else if(B.state==='stagger'){B.t2+=dt;if(B.t2>2.4){B.state='move'}}
+    else if(B.state==='dodge'){B.t2+=dt;side=B.dodgeDir*5.5;face=toP;if(B.t2>1.1/sp){B.state='move';B.cd=Math.min(B.cd,0.3)}}
+    else if(B.state==='au'){B.t2+=dt;mv=9*sp;if(B.t2>2.6/sp){B.state='move';B.cd=0.2}
+      if(dist<3&&!B.auHit){B.auHit=true;P.invuln=0;hurt(3,B.x,B.z);launchPlayer(B.x,B.z,20,9)}}
+    else if(B.state==='attack'){
+      const A=B.atk;B.t2+=dt;if(B.t2<A.hit/sp*0.55)face=toP;
+      if(!B.hit&&B.t2>=A.hit/sp){B.hit=true;if(typeof camShake!=='undefined')camShake=Math.max(camShake,0.35);sfx('slam');
+        const front=(dx*Math.sin(B.g.rotation.y)+dz*Math.cos(B.g.rotation.y))/(dist||1);
+        if(dist<A.reach&&(A.arc<-0.99||front>A.arc)&&(A.low?feet<0.9:feet<6)){P.invuln=0;const r=hurt(A.dmg,B.x,B.z);
+          if(r==='hit'||r==='blocked'||A.low)launchPlayer(B.x,B.z,A.launch[0]*(r==='blocked'?0.55:1),A.launch[1])}
+        if(A.name==='rasteira'&&B.phase>=2)fireRing(d,B);
+        if(A.name==='armada'&&B.phase>=3)fireRing(d,B)}
+      if(B.t2>A.end/sp){B.state='move';B.cd=[1.1,0.75,0.5][B.phase-1]}}
+    else{ // ginga: close in, circle, pick a kick
+      face=toP;
+      if(dist>15&&B.auCD<=0){B.state='au';B.t2=0;B.auHit=false;B.auCD=6/sp;playB(B,'au',1.15*sp,0.15)}
+      else if(dist<7.2&&B.cd<=0){
+        const pool=Object.keys(KICK).filter(n=>!KICK[n].minPhase||B.phase>=KICK[n].minPhase);
+        const w=pool.map(n=>n==='rasteira'?(B.phase>=2?2:1):n==='bencao'&&dist>5?2:1);let r=Math.random()*w.reduce((a,b)=>a+b,0),pick=pool[0];for(let i=0;i<pool.length;i++){r-=w[i];if(r<=0){pick=pool[i];break}}
+        B.atk=Object.assign({name:pick},KICK[pick]);B.state='attack';B.t2=0;B.hit=false;playB(B,pick,sp,0.12)}
+      else if(dist>5){mv=3.6*sp;playB(B,'walk',sp)}
+      else{side=(Math.sin(B.t*0.7)>0?1:-1)*2.4*sp;playB(B,'side',sp)}
+    }
+    if(face!==null){let df=face-B.g.rotation.y;df=Math.atan2(Math.sin(df),Math.cos(df));B.g.rotation.y+=df*Math.min(1,dt*(B.state==='attack'?3:5))}
+    const fy=B.g.rotation.y;let nx=B.x+(Math.sin(fy)*mv+Math.cos(fy)*side)*dt,nz=B.z+(Math.cos(fy)*mv-Math.sin(fy)*side)*dt;
+    nx=clamp(nx,k.O.x-20,k.O.x+20);nz=clamp(nz,k.O.z+R.z0+3,k.O.z+R.z1-3);
+    const pd=Math.hypot(P.pos.x-nx,P.pos.z-nz);if(pd<2.2&&feet<7){nx=P.pos.x-(P.pos.x-nx)/(pd||1)*2.2;nz=P.pos.z-(P.pos.z-nz)/(pd||1)*2.2}
+    B.x=nx;B.z=nz;B.g.position.set(nx-k.O.x,0,nz-k.O.z);
+    // fire rings: jump them
+    for(let i=B.rings.length-1;i>=0;i--){const g=B.rings[i];g.r+=dt*13;g.m.scale.set(g.r,g.r,1.5);g.m.material.opacity=0.85*(1-g.r/26);
+      const rd=Math.hypot(P.pos.x-(g.m.position.x+k.O.x),P.pos.z-(g.m.position.z+k.O.z));
+      if(!g.hit&&Math.abs(rd-g.r)<0.9&&feet<1.0){g.hit=true;P.invuln=0;hurt(3);launchPlayer(g.m.position.x+k.O.x,g.m.position.z+k.O.z,10,7);if(typeof VOLCANO!=='undefined')VOLCANO.ignite(3)}
+      if(g.r>26){d.root.remove(g.m);B.rings.splice(i,1)}}
+    // phase 3: geysers chase you around the arena
+    if(B.phase>=3){B.geyT-=dt;if(B.geyT<=0){B.geyT=2.2;const gx=P.pos.x+(Math.random()-0.5)*2,gz=P.pos.z+(Math.random()-0.5)*2;
+      const disc=new THREE.Mesh(new THREE.CircleGeometry(2.6,24),new THREE.MeshBasicMaterial({color:0xff6a10,transparent:true,opacity:0.5,depthWrite:false}));disc.rotation.x=-Math.PI/2;disc.position.set(gx-k.O.x,0.04,gz-k.O.z);d.root.add(disc);
+      const col=new THREE.Mesh(new THREE.CylinderGeometry(1.8,2.4,16,14,1,true),new THREE.MeshBasicMaterial({color:0xffa030,transparent:true,opacity:0.85,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));col.position.set(gx-k.O.x,8,gz-k.O.z);col.visible=false;d.root.add(col);
+      B.geys.push({x:gx,z:gz,disc,col,t:0,hit:false})}}
+    for(let i=B.geys.length-1;i>=0;i--){const g=B.geys[i];g.t+=dt;if(g.t<1.1)g.disc.material.opacity=0.25+0.45*Math.abs(Math.sin(g.t*14));
+      else{g.col.visible=true;g.col.scale.set(1,Math.min(1,(g.t-1.1)*6),1);if(!g.hit&&Math.hypot(P.pos.x-g.x,P.pos.z-g.z)<2.6&&feet<12){g.hit=true;P.invuln=0;hurt(3);launchPlayer(g.x+0.01,g.z,4,17);if(typeof VOLCANO!=='undefined')VOLCANO.ignite(3)}}
+      if(g.t>2.1){d.root.remove(g.disc);d.root.remove(g.col);B.geys.splice(i,1)}}
+    // health bar
+    const f=Math.max(0,B.hp/B.max);B.lag+=(f-B.lag)*Math.min(1,dt*2.5);if(B.lag<f)B.lag=f;
+    bar.querySelector('.lbFill').style.width=(f*100)+'%';bar.querySelector('.lbLag').style.width=(B.lag*100)+'%';
+    bar.querySelector('.lbName').textContent='Lusth, the Vampire Lord'+(B.phase===2?' — Enraged':B.phase===3?' — Fury of the Depths':'');
+  }
+  // the reward: a great chest appears where he fell
+  function bossChest(d,k,R){
+    const cg=new THREE.Group();cg.position.set(0,0,R.z0+22);cg.scale.setScalar(1.5);d.root.add(cg);
+    const body=new THREE.Mesh(new THREE.BoxGeometry(1.4,0.7,0.9),M.wood);body.position.y=0.35;cg.add(body);
+    const band=new THREE.Mesh(new THREE.BoxGeometry(1.44,0.12,0.94),M.gold);band.position.y=0.55;cg.add(band);
+    const lidP=new THREE.Group();lidP.position.set(0,0.7,-0.45);cg.add(lidP);
+    const lid=new THREE.Mesh(new THREE.CylinderGeometry(0.45,0.45,1.4,12,1,false,0,Math.PI),M.gold);lid.rotation.z=Math.PI/2;lid.position.z=0.45;lidP.add(lid);
+    const glow=new THREE.PointLight(0xff3040,2,14,1.5);glow.position.set(0,2,0);cg.add(glow);
+    d.chest={x:k.O.x,z:k.O.z+R.z0+22,y:k.O.y,lidP,open:false,t:0,boss:true};sfx('tower');toast('A great chest rises from the ash…',2200);
+  }
+  function bossReward(){
+    for(const id of['eclipse_blade','bloodmoon_mantle'])if(ITEMS.D[id])ITEMS.give(id,1);
+    P.maxHearts+=2;P.hearts=P.maxHearts;P.maxStamina+=100;P.stamina=P.maxStamina;renderHearts();
+    ITEMS.S.gold+=1000;ITEMS.updateGold();ITEMS.saveInv();save();
+    toast('★ Eclipse Blade · Bloodmoon Mantle · +2 Heart Containers · +1 Stamina Vessel · 1000 gold ★',5200);sfx('orb');
+  }
+
   // ---------- shrine enemies: their own small AI on flat stone floors ----------
   function spawnFoe(d,type,x,z,R){
     const T=MONSTER_TYPES[type];if(!T||!T.src)return{dead:true,t:9};
@@ -3613,7 +3846,7 @@ const DUNGEON=(()=>{
     f.hitCD=Math.max(0,f.hitCD-dt);f.cd=Math.max(0,f.cd-dt);
     if(f.flash>0){f.flash-=dt;for(const m of f.mats)m.emissive&&m.emissive.setRGB(f.flash*3,f.flash*0.6,0)}else for(const m of f.mats)m.emissive&&m.emissive.setRGB(0,0,0);
     // the hero's sword and kicks
-    if(P.hitNow&&f.state!=='rise'&&f.hitCD<=0&&dist<(T.boss?4.6:3.3)&&Math.abs(dy)<2.5&&(-dx*Math.sin(P.facing)-dz*Math.cos(P.facing))/(dist||1)<-0.15){
+    if(P.hitNow&&f.state!=='rise'&&f.hitCD<=0&&dist<(T.boss?4.6:3.3)&&Math.abs(dy)<2.5&&(-dx*Math.sin(P.facing)-dz*Math.cos(P.facing))/(dist||1)<-0.15){lifesteal();
       const dmg=(window.DEV&&DEV.onehit)?999:(P.hitDmg||1)*ITEMS.mods.dmg(),kb=(P.kick?16:7)*(T.kbResist||1);
       f.hp-=dmg;f.hitCD=0.25;f.flash=0.14;f.kx=dx/(dist||1)*-kb;f.kz=dz/(dist||1)*-kb;sfx('hit');
       if(f.hp<=0){f.dead=true;f.t=0;f.bar.visible=false;sfx('mdie');
@@ -3720,6 +3953,21 @@ const DUNGEON=(()=>{
     titleEl.innerHTML='<b>'+shrineName(s)+'</b><span>'+D.rooms.filter(r=>PUZ[r.kind]).map(r=>PUZ[r.kind]).join(' · ')+'</span>';titleEl.classList.add('on');
     setTimeout(()=>titleEl.classList.remove('on'),4200);
   }
+  // ---------- the Molten Depths: entered by falling down Mount Ember's shaft ----------
+  const tEnd=TRAIL.pts[TRAIL.pts.length-1];
+  const DEPTHS_SITE={i:'depths',x:VOLC.x,z:VOLC.z,y:0,depths:true,done:false,
+    plan:['landing','lavabridge','combat','eruption','ascent','combat','boss'],waves:[[['maw',2]],[['maw',2],['mutant',2]]],
+    padX:tEnd.x,padY:terrainH(tEnd.x,tEnd.z),padZ:tEnd.z};
+  function enterDepths(){
+    if(D||anim)return;
+    anim={phase:'depths',t:0,s:DEPTHS_SITE,vx:P.vel.x,vz:P.vel.z};P.cine=true;fadeEl.classList.add('on');
+  }
+  function arriveDepths(a){
+    const s=a.s;D=build(s);D.allBoxes=D.solids.concat(D.ceil);P.inShrine=true;D.seen=new Set();
+    const L=D.rooms[0];P.pos.set(D.O.x,D.O.y+34,D.O.z+L.z0+15);P.vel.set(a.vx*0.2,-14,a.vz*0.2);P.state='air';P.cine=false;P.facing=0;cam.yaw=Math.PI;cam.pitch=0.5;
+    D.leftEntry=true;anim={phase:'depthsIn',t:0,s};
+    titleEl.innerHTML='<b>The Molten Depths</b><span>Lusth, the Vampire Lord, waits below</span>';titleEl.classList.add('on');setTimeout(()=>titleEl.classList.remove('on'),4600);
+  }
   function leave(){
     P.cine=true;P.vel.set(0,0,0);anim={phase:'up',t:0,s:D.s};fadeEl.classList.add('on');sfx('glide');
   }
@@ -3737,6 +3985,7 @@ const DUNGEON=(()=>{
     toast('Light Orb obtained! ('+orbs+')',3200);updateCounts();save();
   }
   function openChest(){
+    if(D.chest.boss){D.chest.open=true;bossReward();return}
     const c=D.chest;c.open=true;chestsOpened.push(D.s.i);try{localStorage.setItem('wildlands-shrine-chests-v2',JSON.stringify(chestsOpened))}catch(e){}
     const r=mulberry32(D.s.i*13+5);
     const loot=[['royal_helm',1],['crystal_blade',1],['royal_plate',1],['amulet_swift',1],['royal_greaves',1],['ring_fort',1],['swift_elixir',2],['royal_claymore',1],['stamina_elixir',2],['royal_shield',1],['health_elixir',2],['ruby',3]];
@@ -3757,10 +4006,14 @@ const DUNGEON=(()=>{
         if(anim.t>0.3)fadeEl.classList.remove('on');
         if(k>=1){anim=null;P.cine=false;P.state='ground';D.leftEntry=false}
       }
+      else if(anim.phase==='depths'){if(anim.t>0.4)arriveDepths(anim)}
+      else if(anim.phase==='depthsIn'){if(anim.t>0.2)fadeEl.classList.remove('on');if(anim.t>0.8)anim=null;else return}
       else if(anim.phase==='up'){P.pos.y+=dt*2.2;if(anim.t>1.1)surface()}
       else if(anim.phase==='surface'){if(anim.t>0.3)fadeEl.classList.remove('on');if(anim.t>1.0){anim=null;P.cine=false}}
       return;
     }
+    // falling deep into Mount Ember's shaft drops you into the Molten Depths
+    if(!D&&inShaft(P.pos.x,P.pos.z,-5)&&P.pos.y<VOLC.floor+95){enterDepths();return}
     // outdoor: stepping onto a shrine's lift takes you down
     if(!D){
       for(const s of shrines){
@@ -3783,7 +4036,8 @@ const DUNGEON=(()=>{
     const lz=P.pos.z-D.O.z;
     D.rooms.forEach((R,i)=>{if(lz>R.z0+0.5&&lz<R.z0+3.5&&P.state==='ground'&&P.pos.y>D.O.y-0.5){R.check.copy(P.pos);D.check.copy(P.pos);if(!D.seen.has(i))D.seen.add(i)}});
     // falling into a pit
-    if(P.pos.y<D.O.y-11){P.pos.copy(D.check);P.vel.set(0,0,0);P.state='ground';P.invuln=0;if(P.hearts>0.5){hurt(1)}if(typeof camShake!=='undefined')camShake=0.3}
+    if(P.pos.y<D.O.y-(D.s.depths?0.6:11)){P.pos.copy(D.check);P.vel.set(0,0,0);P.state='ground';P.invuln=0;if(P.hearts>0.5){hurt(D.s.depths?2:1)}if(D.s.depths&&typeof VOLCANO!=='undefined')VOLCANO.ignite(3);if(typeof camShake!=='undefined')camShake=0.3}
+    for(const L of D.lavaPools){L.cd=Math.max(0,L.cd-dt);if(L.cd<=0&&Math.hypot(P.pos.x-L.x,P.pos.z-L.z)<L.r*0.92&&P.pos.y-D.O.y<0.4){L.cd=1;P.invuln=0;hurt(2);launchPlayer(L.x,L.z,10,10);if(typeof VOLCANO!=='undefined')VOLCANO.ignite(3)}}
     // timers
     if(D.timer!==null&&D.timer!==undefined){trialEl.style.display='block';trialEl.textContent='⏳ '+D.timer.toFixed(1)+'s'}else trialEl.style.display='none';
     // chest lid
@@ -3806,10 +4060,11 @@ const DUNGEON=(()=>{
   }
   function lighting(){
     if(!D)return;
+    if(D.s.depths){sun.intensity=0.1;hemi.intensity=0.55;scene.fog.color.setRGB(0.16,0.05,0.02);return}
     sun.intensity=0.12;hemi.intensity=0.42;scene.fog.color.setRGB(0.04,0.06,0.09);
   }
-  if(window.__dbg)window.__dbg.DUNGEON={enter,get D(){return D},build};
-  return{ground,collide,camClamp,prompt,lighting,forceExit,get active(){return !!D},get anim(){return !!anim}};
+  if(window.__dbg)window.__dbg.DUNGEON={enter,enterDepths,get D(){return D},build};
+  return{ground,collide,camClamp,prompt,lighting,forceExit,enterDepths,get inDepths(){return !!(D&&D.s.depths)},get active(){return !!D},get anim(){return !!anim}};
 })();
 
 // =====================================================================
@@ -4317,8 +4572,8 @@ const VOLCANO=(()=>{
   // heat
   const hud=document.createElement('div');hud.id='heat';document.getElementById('hud').appendChild(hud);
   let ignT=0,tick=0,warned='',lavaCD=0;
-  function protection(){if(typeof ITEMS==='undefined')return 0;if((ITEMS.S.buffs.fireproof||0)>0)return 3;let n=0;for(const sl of['head','body','legs']){const id=ITEMS.S.eq[sl];if(id&&ITEMS.D[id]&&(ITEMS.D[id].set==='flame'||ITEMS.D[id].set==='magma'))n++}return n}
-  function zone(){const p=P.pos,vr=Math.hypot(p.x-VOLC.x,p.z-VOLC.z);if(vr>VOLC.hot)return null;
+  function protection(){if(typeof ITEMS==='undefined')return 0;if((ITEMS.S.buffs.fireproof||0)>0)return 3;let n=0;for(const sl of['head','body','legs']){const id=ITEMS.S.eq[sl];if(id&&ITEMS.D[id]&&(ITEMS.D[id].set==='flame'||ITEMS.D[id].set==='magma'))n++;if(ITEMS.S.eq.body==='bloodmoon_mantle')return 3}return n}
+  function zone(){if(P.inShrine)return DUNGEON.inDepths?'scorching':null;const p=P.pos,vr=Math.hypot(p.x-VOLC.x,p.z-VOLC.z);if(vr>VOLC.hot)return null;
     if(vr<VOLC.cone*0.55||LAVA.some(L=>Math.hypot(p.x-L.x,p.z-L.z)<L.r+14))return'scorching';return'hot'}
   const ignite=s=>{ignT=Math.max(ignT,s)};
   function regionW(){const vr=Math.hypot(camera.position.x-VOLC.x,camera.position.z-VOLC.z);return 1-smooth(VOLC.R*0.75,VOLC.R*1.25,vr)}
@@ -4335,8 +4590,9 @@ const VOLCANO=(()=>{
     for(let i=bursts.length-1;i>=0;i--){const b=bursts[i];b.t+=dt;b.s.position.x+=b.vx*dt;b.s.position.z+=b.vz*dt;b.s.position.y+=dt*1.5;b.s.scale.setScalar(1.6+b.t*3);b.s.material.opacity=1-b.t/0.7;if(b.t>0.7){scene.remove(b.s);b.s.material.dispose();bursts.splice(i,1)}}
     // heat
     lavaCD=Math.max(0,lavaCD-dt);
-    if(P.inShrine||!started){heroFire.visible=false;hud.className='';return}
-    for(const L of LAVA)if(Math.hypot(P.pos.x-L.x,P.pos.z-L.z)<L.r*0.96&&P.pos.y<L.y+0.6&&lavaCD<=0){
+    const deep=P.inShrine&&DUNGEON.inDepths;
+    if((P.inShrine&&!deep)||!started){heroFire.visible=false;hud.className='';return}
+    if(!deep)for(const L of LAVA)if(Math.hypot(P.pos.x-L.x,P.pos.z-L.z)<L.r*0.96&&P.pos.y<L.y+0.6&&lavaCD<=0){
       lavaCD=1.2;P.invuln=0;hurt(4);launchPlayer(L.x,L.z,13,14);ignite(4);toast('🔥 Lava!',1400);if(typeof camShake!=='undefined')camShake=0.5}
     const z=zone(),prot=protection(),need=z==='scorching'?3:1;
     ignT=Math.max(0,ignT-dt);if(P.state==='swim')ignT=0;
@@ -4352,7 +4608,7 @@ const VOLCANO=(()=>{
   // a red-orange haze over the mountain (called after the sky updates)
   const hazeCol=new THREE.Color(0.36,0.17,0.11);let baseFar=null;
   function atmos(){if(P.inShrine)return;const w=regionW();if(baseFar===null)baseFar=scene.fog.far;scene.fog.color.lerp(hazeCol,w*0.62);scene.fog.far=baseFar+(560-baseFar)*w}
-  return{atmos,fireBurst,ignite,LAVA,protection,zone};
+  return{atmos,fireBurst,ignite,LAVA,protection,zone,lavaMat};
 })();
 if(window.__dbg)Object.assign(window.__dbg,{VOLCANO,VOLC,MONSTER_TYPES,placeMonster:(...a)=>placeMonster(...a)});
 
@@ -4368,7 +4624,7 @@ window.DEV=(()=>{
   const TABN={weapons:'Weapons',shields:'Shields',armor:'Armor',food:'Food',materials:'Materials'};
   function itemOptions(){const by={};for(const id in ITEMS.D){const d=ITEMS.D[id];if(d.tab==='coins')continue;(by[d.tab]=by[d.tab]||[]).push([id,d.name])}
     return Object.keys(TABN).filter(t=>by[t]).map(t=>'<optgroup label="'+TABN[t]+'">'+by[t].sort((a,b)=>a[1]<b[1]?-1:1).map(([id,n])=>'<option value="'+id+'">'+n+'</option>').join('')+'</optgroup>').join('')}
-  function places(){const o=[['village','Hearthmoor village'],['volcano','Mount Ember (foot)']];shrines.forEach(s=>o.push(['s'+s.i,'Shrine '+(s.i+1)+(s.done?' ✓':'')]));towers.forEach((t,i)=>o.push(['t'+i,'Tower '+(i+1)]));return o.map(([v,n])=>'<option value="'+v+'">'+n+'</option>').join('')}
+  function places(){const o=[['village','Hearthmoor village'],['volcano','Mount Ember (foot)'],['rim','Mount Ember (crater rim)']];shrines.forEach(s=>o.push(['s'+s.i,'Shrine '+(s.i+1)+(s.done?' ✓':'')]));towers.forEach((t,i)=>o.push(['t'+i,'Tower '+(i+1)]));return o.map(([v,n])=>'<option value="'+v+'">'+n+'</option>').join('')}
   function render(){
     el.innerHTML=`<div class="dvHead"><b>Developer mode</b><button data-a="close" title="Close (\`)">✕</button></div>
     <section><h3>Cheats</h3>
@@ -4409,6 +4665,7 @@ window.DEV=(()=>{
     let x,z,y;
     if(v==='village'){x=VSITE.x+6;z=VSITE.z+6}
     else if(v==='volcano'){const d=Math.hypot(VOLC.x,VOLC.z);x=VOLC.x-VOLC.x/d*(VOLC.hot-30);z=VOLC.z-VOLC.z/d*(VOLC.hot-30)}
+    else if(v==='rim'){x=VOLC.x+VOLC.shaft+34;z=VOLC.z}
     else if(v[0]==='s'){const s=shrines[+v.slice(1)];const a=s.i*1.7+Math.PI/2;x=s.x+Math.sin(a)*2.6;z=s.z+Math.cos(a)*2.6;y=s.y+1.2;s.discovered=true}
     else{const t=towers[+v.slice(1)];x=t.x+4;z=t.z+4}
     P.pos.set(x,y!==undefined?y:terrainH(x,z)+1,z);P.vel.set(0,0,0);P.state='air';P.safe.copy(P.pos);
