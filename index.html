@@ -2430,7 +2430,11 @@ updaters.push(dt=>{
     g.visible=true;
     if(d<130)mu.mixer.update(dt);
     mu.cd=Math.max(0,mu.cd-dt);
-    if(mu.flash>0){mu.flash-=dt;for(const m of mu.mats){if(mu.flash>0)m.emissive.setRGB(0.6,0,0);else if(T.emis)m.emissive.copy(T.emis);else m.emissive.setRGB(0,0,0)}}
+    if(mu.burnT>0){ // set alight by a magma weapon: 1 damage a second and a fiery glow
+      mu.burnT-=dt;mu.burnAcc=(mu.burnAcc||0)+dt;const k=0.55+0.45*Math.sin(clock*18);for(const m of mu.mats)m.emissive.setRGB(0.9*k,0.32*k,0.02);
+      if(mu.burnAcc>=1){mu.burnAcc=0;mu.hp-=1;monBar(mu);if(mu.hp<=0)damageMonster(mu,0.01,3,0,mu.g.position.x+0.1,mu.g.position.z+0.1)}
+      if(mu.burnT<=0)for(const m of mu.mats)m.emissive.setRGB(0,0,0);if(mu.dead)continue;}
+    else if(mu.flash>0){mu.flash-=dt;for(const m of mu.mats){if(mu.flash>0)m.emissive.setRGB(0.6,0,0);else if(T.emis)m.emissive.copy(T.emis);else m.emissive.setRGB(0,0,0)}}
     const toP=Math.atan2(dx,dz);
     let sp=0,face=null;
     const canSee=!P.inShrine&&!inVillage(p.x,p.z,2)&&d<T.sight*(P.crouch?0.45:1)&&P.state!=='swim'&&Math.abs(dy)<8&&P.hearts>0;
@@ -2515,7 +2519,7 @@ updaters.push(dt=>{
     if(nd<body&&Math.abs(dy)<2){nx=p.x-(p.x-nx)/(nd||1)*body;nz=p.z-(p.z-nz)/(nd||1)*body}
     {const e=0.45;g.position.set(nx,Math.min(terrainH(nx,nz),terrainH(nx+e,nz),terrainH(nx-e,nz),terrainH(nx,nz+e),terrainH(nx,nz-e))+0.02,nz)}
     // player's sword
-    if(P.hitNow&&d<(T.boss?4.6:3.3)&&Math.abs(dy)<2.5&&(-dx*fx-dz*fz)/(d||1)>0.15)damageMonster(mu,(P.hitDmg||1)*ITEMS.mods.dmg(),P.kick?20:8,P.kick?1.1:(ITEMS.mods.stun()?1.0:0.5),p.x,p.z);
+    if(P.hitNow&&d<(T.boss?4.6:3.3)&&Math.abs(dy)<2.5&&(-dx*fx-dz*fz)/(d||1)>0.15){damageMonster(mu,(P.hitDmg||1)*ITEMS.mods.dmg(),P.kick?20:8,P.kick?1.1:(ITEMS.mods.stun()?1.0:0.5),p.x,p.z);if(!P.kick&&ITEMS.mods.burn()&&!T.volcano&&!mu.dead){mu.burnT=4;mu.burnAcc=0}}
     if(mu.bar.visible)mu.bar.quaternion.copy(camera.quaternion).premultiply(_barQ.setFromEuler(_barE.set(0,-g.rotation.y,0)));
   }
 });
@@ -2741,6 +2745,7 @@ const ITEMS=(()=>{
     leather:{main:M.leather,trim:M.leatherDark,accent:M.iron},
     iron:{main:M.iron,trim:M.darkIron,accent:M.leather},
     royal:{main:M.silver,trim:M.gold,accent:royalBlue},
+    magma:{main:std(0x1c1816,0.45,0.48),trim:std(0x3a1004,0,0.5,{emissive:0xff5a10,emissiveIntensity:1.5}),accent:std(0x5a1a0a,0,0.8)},
     flame:{main:std(0x2b2523,0.35,0.55),trim:std(0xc8642a,0.6,0.4,{emissive:0x7a2a08,emissiveIntensity:0.7}),accent:std(0x7a1f12,0,0.8)},
   };
   // every builder works in a "body frame": x = right, y = up, z = forward, units = the model's own units.
@@ -2763,6 +2768,9 @@ const ITEMS=(()=>{
         const crest=new THREE.Mesh(new THREE.BoxGeometry(s.x*0.07,s.y*0.16,s.z*1.05),S.trim);crest.position.set(c.x,cy+ry*0.98,c.z);g.add(crest);
         for(let i=0;i<5;i++){const p=new THREE.Mesh(new THREE.ConeGeometry(s.x*0.09,s.y*0.5,6),plume);p.position.set(c.x,cy+ry*1.05+s.y*0.12,c.z-rz*0.35-i*rz*0.12);p.rotation.x=-0.9-i*0.15;g.add(p)}
       }
+      if(set==='magma'){for(const sx of[-1,1]){const horn=new THREE.Mesh(new THREE.ConeGeometry(s.x*0.09,s.y*0.75,8),S.main);horn.position.set(c.x+sx*rx*0.85,cy+ry*0.55,c.z-rz*0.1);horn.rotation.set(-0.35,0,-sx*0.75);g.add(horn);
+          const tip=new THREE.Mesh(new THREE.ConeGeometry(s.x*0.04,s.y*0.25,6),S.trim);tip.position.set(c.x+sx*(rx*0.85+s.y*0.28),cy+ry*0.55+s.y*0.26,c.z-rz*0.2);tip.rotation.set(-0.35,0,-sx*0.75);g.add(tip)}
+        const crack=new THREE.Mesh(new THREE.BoxGeometry(s.x*0.05,s.y*0.5,s.z*0.04),S.trim);crack.position.set(c.x,cy+ry*0.3,c.z+rz*0.97);g.add(crack)}
       if(set==='leather'){const st=new THREE.Mesh(new THREE.TorusGeometry(1,0.03,6,32),S.accent);st.rotation.x=Math.PI/2;st.scale.set(rx*0.97,rz*0.97,1);st.position.set(c.x,rimY+ry*0.25,c.z);g.add(st)}
       return[{bone:'Head',obj:g}];
     },
@@ -2822,11 +2830,26 @@ const ITEMS=(()=>{
     ['royal_helm','Royal Helm','head','royal',5,'Polished steel with a gold crest and a crimson plume.'],
     ['royal_plate','Royal Plate','body','royal',6,'Gilded steel plate over a royal-blue tabard.'],
     ['royal_greaves','Royal Greaves','legs','royal',5,'Gold-trimmed greaves and steel sabatons fit for a king.'],
+    ['magma_helm','Magmaforged Helm','head','magma',4,'Horned basalt torn from a Magma Maw. Lava still glows in its seams. Shrugs off heat.'],
+    ['magma_plate','Magmaforged Plate','body','magma',6,'Plates of cooled magma that never quite stopped glowing. Shrugs off heat.'],
+    ['magma_greaves','Magmaforged Greaves','legs','magma',4,'Molten-cracked greaves and obsidian boots. Shrugs off heat.'],
     ['flame_hood','Flamebreaker Helm','head','flame',2,'Volcanic glass and fire-salamander hide. Turns Mount Ember\'s heat aside.'],
     ['flame_mantle','Flamebreaker Armor','body','flame',3,'Layered obsidian scales over heat-proof cloth. The heart of the Flamebreaker set.'],
     ['flame_boots','Flamebreaker Boots','legs','flame',2,'Thick-soled boots that will not melt on hot rock.'],
   ];
-  for(const [id,name,slot,set,dv,desc] of ARMOR_ITEMS)def(id,{name,tab:'armor',slot,set,def:dv,desc,effect:set==='flame'?'Heat resistance':undefined,model:armorModel(slot,set)});
+  for(const [id,name,slot,set,dv,desc] of ARMOR_ITEMS)def(id,{name,tab:'armor',slot,set,def:dv,desc,effect:set==='flame'?'Heat resistance':set==='magma'?'Heat resistance · Magma Maw trophy':undefined,model:armorModel(slot,set)});
+  const magmaBlade=std(0x2a0c04,0.2,0.35,{emissive:0xff5a10,emissiveIntensity:1.2,flatShading:true}),obsid=std(0x15110f,0.5,0.3,{flatShading:true});
+  def('magma_cleaver',{name:'Magma Cleaver',tab:'weapons',atk:28,burn:true,desc:'A slab of living lava, forged in a Magma Maw\'s gullet. It never cools.',effect:'Sets foes on fire',
+    model:()=>swordModel({len:1.06,w:0.05,t:0.012,guardY:0.09,gw:0.17,gr:0.012,gripLen:0.2,guardMat:obsid,curvedGuard:true,bladeMat:magmaBlade,gemPommel:0xff5a10})});
+  def('ember_fang',{name:'Ember Fang',tab:'weapons',atk:23,burn:true,stun:true,desc:'A curved fang of obsidian with a molten edge. Quick and vicious.',effect:'Stuns and sets foes on fire',
+    model:()=>swordModel({len:0.86,w:0.034,t:0.009,guardY:0.07,gw:0.11,gripLen:0.14,guardMat:magmaBlade,curvedGuard:true,bladeMat:obsid,crystal:true})});
+  def('obsidian_aegis',{name:'Obsidian Aegis',tab:'shields',guard:22,desc:'A slab of volcanic glass with a burning rune at its heart.',model:()=>{
+    const g=new THREE.Group(),sh=new THREE.Shape();sh.moveTo(0,0.42);sh.lineTo(0.27,0.3);sh.lineTo(0.24,-0.1);sh.lineTo(0,-0.42);sh.lineTo(-0.24,-0.1);sh.lineTo(-0.27,0.3);sh.closePath();
+    const geo=new THREE.ExtrudeGeometry(sh,{depth:0.04,bevelEnabled:true,bevelSize:0.015,bevelThickness:0.012,bevelSegments:1});geo.translate(0,0,-0.02);g.add(mesh(geo,obsid));
+    const rim=new THREE.Mesh(new THREE.TorusGeometry(0.11,0.012,6,24),magmaBlade);rim.position.z=0.035;g.add(rim);
+    const core=mesh(new THREE.OctahedronGeometry(0.05,0),magmaBlade,[0,0,0.04]);g.add(core);
+    for(const a of[0,2.1,4.2]){const sp=mesh(new THREE.BoxGeometry(0.012,0.16,0.01),magmaBlade,[Math.sin(a)*0.18,Math.cos(a)*0.18,0.035]);sp.rotation.z=-a;g.add(sp)}
+    return g}});
   def('fireproof_elixir',{name:'Fireproof Elixir',tab:'food',desc:'Bitter and smoky. Your skin feels cool as river stone.',effect:'Immune to volcanic heat for 3 minutes',use:()=>buff('fireproof',180),model:()=>mPotion(0xff6a1a,'#c0400e')});
   const TABS=[['weapons','Weapons'],['shields','Shields'],['armor','Armor'],['materials','Materials'],['food','Food']];
   // ---------- inventory state ----------
@@ -2839,6 +2862,7 @@ const ITEMS=(()=>{
   const mods={
     dmg:()=>((D[S.eq.weapon]||D.paladin_sword).atk||10)/10,
     stun:()=>!!(D[S.eq.weapon]||{}).stun,
+    burn:()=>!!(D[S.eq.weapon]||{}).burn,
     blockCost:()=>Math.round(144/((D[S.eq.shield]||D.paladin_shield).guard||12)),
     armor:()=>(has('ring_fort')?0.75:1)/(1+0.07*armorTotal()),
     speed:()=>(has('amulet_swift')?1.12:1)*(S.buffs.swift>0?1.25:1),
@@ -3022,7 +3046,10 @@ const ITEMS=(()=>{
               zombie:[['rotten_claw',1],['coins',0.4],['red_shroom',0.2]],blob:[['blob_jelly',1],['stamina_shroom',0.1]],
               maw:[['amber',0.8],['ruby',0.3],['gold_ore',0.6],['coins',1],['meat',0.5]],
               warrok:[['health_elixir',1],['meat',1],['coins',1],['gold_ore',1],['ruby',0.7],['sapphire',0.7],['amber',0.7],['royal_claymore',0.35],['crystal_blade',0.2],['royal_shield',0.25],['royal_helm',0.2],['royal_plate',0.15],['royal_greaves',0.2]]};
+  const MAW_UNIQUE=['magma_helm','magma_plate','magma_greaves','magma_cleaver','ember_fang','obsidian_aegis'];
   function dropLoot(kind,pos){
+    if(kind==='maw'&&Math.random()<0.45){const missing=MAW_UNIQUE.filter(id=>!S.items[id]),pool=missing.length?missing:MAW_UNIQUE,id=pool[Math.floor(Math.random()*pool.length)];
+      const pk=addPickup(id,pos.x+0.8,pos.z+0.8,{drop:true,vy:5});pk.g.position.y+=1.0;pk.g.visible=true;pk.g.scale.setScalar(1.4);toast('★ The Magma Maw dropped something rare!',2600);sfx('tower')}
     for(const [id,ch] of LOOT[kind]||[])if(Math.random()<ch){const a=Math.random()*TAU,r=0.4+Math.random()*1.2;
       const pk=addPickup(id,pos.x+Math.cos(a)*r,pos.z+Math.sin(a)*r,{drop:true,vy:4});pk.g.position.y+=0.8;pk.g.visible=true}
   }
@@ -4180,7 +4207,7 @@ const VOLCANO=(()=>{
   // heat
   const hud=document.createElement('div');hud.id='heat';document.getElementById('hud').appendChild(hud);
   let ignT=0,tick=0,warned='',lavaCD=0;
-  function protection(){if(typeof ITEMS==='undefined')return 0;if((ITEMS.S.buffs.fireproof||0)>0)return 3;let n=0;for(const sl of['head','body','legs']){const id=ITEMS.S.eq[sl];if(id&&ITEMS.D[id]&&ITEMS.D[id].set==='flame')n++}return n}
+  function protection(){if(typeof ITEMS==='undefined')return 0;if((ITEMS.S.buffs.fireproof||0)>0)return 3;let n=0;for(const sl of['head','body','legs']){const id=ITEMS.S.eq[sl];if(id&&ITEMS.D[id]&&(ITEMS.D[id].set==='flame'||ITEMS.D[id].set==='magma'))n++}return n}
   function zone(){const p=P.pos,vr=Math.hypot(p.x-VOLC.x,p.z-VOLC.z);if(vr>VOLC.hot)return null;
     if(vr<VOLC.cone*0.55||LAVA.some(L=>Math.hypot(p.x-L.x,p.z-L.z)<L.r+14))return'scorching';return'hot'}
   const ignite=s=>{ignT=Math.max(ignT,s)};

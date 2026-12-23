@@ -184,6 +184,18 @@ The island is now **four times the area** (3.2 km across), with 20 shrines, 9 to
 
   Vesper also sells elixirs and meat, and buys your materials (gems, ore, horns, claws) for their listed value.
 - **Magma Maws** (Maw J Laygo) roam only the volcano. They're big, take a beating, and **roar into a fire burst** that knocks you back and sets you alight. Back off when one rears up.
+- **Each Maw has a 45% chance to drop unique gear** (favouring pieces you don't have yet), found nowhere else:
+
+| Item | Type | Stats |
+|---|---|---|
+| Magmaforged Helm (horned) | head armor | armor 4, heat-resistant |
+| Magmaforged Plate | body armor | armor 6, heat-resistant |
+| Magmaforged Greaves | leg armor | armor 4, heat-resistant |
+| Magma Cleaver | weapon | attack 28, **sets foes on fire** |
+| Ember Fang | weapon | attack 23, stuns and sets foes on fire |
+| Obsidian Aegis | shield | guard 22 |
+
+  Burning foes take 1 damage a second for 4 seconds and glow orange; Maws are immune. Magmaforged armor counts as heat gear, so wearing the full set protects you even at the crater.
 
 **Every monster has twice the health it used to.**
 
